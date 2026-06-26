@@ -41,7 +41,17 @@ Postman is too heavy. `curl` is too manual. `apish` is the sweet spot.
 curl -fsSL https://raw.githubusercontent.com/PsydoV2/Apish/main/install.sh | sh
 ```
 
-**Windows** — lade die `.zip` von der [Releases-Seite](https://github.com/PsydoV2/Apish/releases/latest) herunter, entpacke sie und lege `apish.exe` in einen Ordner deines `PATH`.
+**Windows** — PowerShell (kein Admin nötig):
+
+```powershell
+irm https://raw.githubusercontent.com/PsydoV2/Apish/main/install.ps1 | iex
+```
+
+Oder mit [Scoop](https://scoop.sh):
+
+```powershell
+scoop install https://raw.githubusercontent.com/PsydoV2/Apish/main/apish.json
+```
 
 **Mit Go:**
 
