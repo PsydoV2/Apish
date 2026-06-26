@@ -122,6 +122,7 @@ type Model struct {
 	responseSize    int
 	showHeaders     bool
 	curlCopied      bool
+	bodyCopied      bool
 	loading         bool
 	err             error
 
