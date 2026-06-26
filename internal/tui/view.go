@@ -153,10 +153,19 @@ func viewSettings(m Model) string {
 
 func viewRequest(m Model) string {
 	if m.loading {
+		method := methods[m.methodIdx]
+		url := m.urlInput.Value()
+		if len(url) > 50 {
+			url = url[:47] + "..."
+		}
 		return panelStyle.Render(lipgloss.JoinVertical(lipgloss.Left,
 			titleStyle.Render("API Request"),
 			"",
-			loadingStyle.Render("  ⋯  Sending request..."),
+			lipgloss.JoinHorizontal(lipgloss.Center,
+				loadingStyle.Render("  ⋯  Sending  "),
+				methodLabel(method)+"  ",
+				subtitleStyle.Render(url),
+			),
 		))
 	}
 
@@ -186,15 +195,20 @@ func viewRequest(m Model) string {
 
 	// ── URL ──
 	if m.activeField == fieldURL {
+		histHint := ""
+		total := len(m.history.Entries)
+		if m.historyIdx >= 0 && total > 0 {
+			histHint = subtitleStyle.Render(fmt.Sprintf("  history %d/%d", total-m.historyIdx, total))
+		}
 		rows = append(rows,
-			expandedSectionHeader("URL"),
+			lipgloss.JoinHorizontal(lipgloss.Left, expandedSectionHeader("URL"), histHint),
 			"",
 			"      "+m.urlInput.View(),
 		)
 	} else {
 		url := m.urlInput.Value()
 		if url == "" {
-			url = "(leer)"
+			url = "(empty)"
 		}
 		if len(url) > 52 {
 			url = url[:49] + "..."
@@ -244,7 +258,14 @@ func viewRequest(m Model) string {
 	// ── Body (nur bei Methoden mit Body) ──
 	if hasBody(method) {
 		if m.activeField == fieldBody {
-			rows = append(rows, expandedSectionHeader("Body"), "")
+			modeLabel := subtitleStyle.Render("  KV Builder")
+			if m.bodyMode == bodyModeRaw {
+				modeLabel = subtitleStyle.Render("  Raw JSON")
+			}
+			rows = append(rows,
+				lipgloss.JoinHorizontal(lipgloss.Left, expandedSectionHeader("Body"), modeLabel),
+				"",
+			)
 			if m.bodyMode == bodyModeRaw {
 				rows = append(rows, m.bodyInput.View(), "", subtitleStyle.Render("      Esc  → auth"))
 			} else {
@@ -263,24 +284,37 @@ func viewRequest(m Model) string {
 // ── Section summary helpers ───────────────────────────────────────────────────
 
 func paramsSummary(params []kvPair) string {
-	n := 0
+	var keys []string
 	for _, p := range params {
 		if p.key != "" {
-			n++
+			keys = append(keys, p.key)
 		}
 	}
-	if n == 0 {
+	if len(keys) == 0 {
 		return "(none)"
 	}
-	return fmt.Sprintf("%d param(s)", n)
+	preview := strings.Join(keys, ", ")
+	if len(preview) > 40 {
+		preview = preview[:37] + "..."
+	}
+	return preview
 }
 
 func kvCountSummary(pairs []kvPair, noun string) string {
-	n := len(pairs)
-	if n == 0 {
+	var keys []string
+	for _, p := range pairs {
+		if p.key != "" {
+			keys = append(keys, p.key)
+		}
+	}
+	if len(keys) == 0 {
 		return "(none)"
 	}
-	return fmt.Sprintf("%d %s(s)", n, noun)
+	preview := strings.Join(keys, ", ")
+	if len(preview) > 40 {
+		preview = preview[:37] + "..."
+	}
+	return preview
 }
 
 func authSummary(m Model) string {
@@ -520,6 +554,8 @@ func viewResponse(m Model) string {
 	curlNote := ""
 	if m.curlCopied {
 		curlNote = "   " + successStyle.Render("✓ curl copied")
+	} else if m.bodyCopied {
+		curlNote = "   " + successStyle.Render("✓ body copied")
 	}
 
 	statusRow := lipgloss.JoinHorizontal(lipgloss.Center,
@@ -561,6 +597,7 @@ func viewResponse(m Model) string {
 			keyBind("PgUp/PgDn", "page"),
 			keyBind("h", "headers"),
 			keyBind("c", "copy curl"),
+			keyBind("b", "copy body"),
 			keyBind("e", "edit"),
 			keyBind("Esc", "back"),
 		),

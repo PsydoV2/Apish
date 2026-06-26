@@ -46,6 +46,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.responseSize = msg.response.Size
 		m.showHeaders = false
 		m.curlCopied = false
+		m.bodyCopied = false
 		vp := viewport.New(m.width-horizontalOverhead, m.height-verticalOverhead)
 		vp.SetContent(highlight(m.response, m.contentType))
 		m.viewport = vp
@@ -1058,6 +1059,7 @@ func updateResponse(m Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.responseHeaders = nil
 			m.showHeaders = false
 			m.curlCopied = false
+			m.bodyCopied = false
 			return m, nil
 		case "e":
 			m.activeView = requestView
@@ -1072,6 +1074,12 @@ func updateResponse(m Model, msg tea.Msg) (tea.Model, tea.Cmd) {
 			curl := buildCurlCmd(m.requestMethod, m.requestURL, m.requestBody, m.requestHeaders)
 			_ = copyToClipboard(curl)
 			m.curlCopied = true
+			m.bodyCopied = false
+			return m, nil
+		case "b": // Response-Body in Clipboard kopieren
+			_ = copyToClipboard(m.response)
+			m.bodyCopied = true
+			m.curlCopied = false
 			return m, nil
 		}
 	}

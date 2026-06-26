@@ -35,16 +35,28 @@ Postman is too heavy. `curl` is too manual. `apish` is the sweet spot.
 
 ## 📦 Installation
 
-```bash
-go install github.com/PsydoV2/Apish/cmd/apish@latest
+**Linux / macOS** — kein Go nötig:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PsydoV2/Apish/main/install.sh | sh
 ```
 
-Or build from source:
+**Windows** — PowerShell (kein Admin nötig):
+
+```powershell
+irm https://raw.githubusercontent.com/PsydoV2/Apish/main/install.ps1 | iex
+```
+
+Oder mit [Scoop](https://scoop.sh):
+
+```powershell
+scoop install https://raw.githubusercontent.com/PsydoV2/Apish/main/apish.json
+```
+
+**Mit Go:**
 
 ```bash
-git clone https://github.com/PsydoV2/Apish
-cd Apish
-go build ./cmd/apish
+go install github.com/PsydoV2/Apish/cmd/apish@latest
 ```
 
 ---
