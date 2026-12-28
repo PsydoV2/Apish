@@ -37,6 +37,22 @@ Postman is too heavy. `curl` is too manual. `apish` is the sweet spot.
 
 ## 📦 Installation
 
+**Windows** — PowerShell, no admin rights needed
+
+```powershell
+irm https://raw.githubusercontent.com/PsydoV2/Apish/main/install.ps1 | iex
+```
+
+**macOS / Linux**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/PsydoV2/Apish/main/install.sh | sh
+```
+
+Both verify the checksum. Run them again to update.
+
+### Package managers
+
 **macOS / Linux** — [Homebrew](https://brew.sh)
 
 ```sh
