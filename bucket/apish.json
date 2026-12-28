@@ -1,0 +1,22 @@
+{
+    "version": "0.1.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/PsydoV2/Apish/releases/download/v0.1.0/apish_0.1.0_windows_amd64.zip",
+            "bin": [
+                "apish.exe"
+            ],
+            "hash": "133cc243e1c828de89c627cfa09f045e04ab39b9dda44b101f29c6ff0c340e2c"
+        },
+        "arm64": {
+            "url": "https://github.com/PsydoV2/Apish/releases/download/v0.1.0/apish_0.1.0_windows_arm64.zip",
+            "bin": [
+                "apish.exe"
+            ],
+            "hash": "c4a6d1a299d261b86cb487ae08f550251283230ea3de67e76a98df6b93defb32"
+        }
+    },
+    "homepage": "https://github.com/PsydoV2/Apish",
+    "license": "MIT",
+    "description": "Terminal-first API client"
+}
