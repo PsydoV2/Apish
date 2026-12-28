@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/PsydoV2/Apish/internal/config"
+)
 
 var (
 	colorPrimary = lipgloss.AdaptiveColor{Light: "#5B21B6", Dark: "#A78BFA"} // violet (PATCH, UI accent)
@@ -27,6 +31,8 @@ func methodColor(method string) lipgloss.TerminalColor {
 		return colorPrimary
 	case "DELETE":
 		return colorRed
+	case "HEAD", "OPTIONS":
+		return colorTeal
 	}
 	return colorMuted
 }
@@ -60,8 +66,6 @@ var keyStyle = lipgloss.NewStyle().
 	Border(lipgloss.RoundedBorder()).
 	BorderForeground(colorBorder).
 	Padding(0, 1)
-
-var keyDescStyle = lipgloss.NewStyle().Foreground(colorMuted)
 
 // ── Menu / lists ──────────────────────────────────────────────────────────────
 
@@ -104,7 +108,7 @@ func methodBadge(method string, active bool) string {
 // collapsedSection renders a one-line summary for an inactive section.
 func collapsedSection(name, summary string) string {
 	arrow := subtitleStyle.Render("  ▸  ")
-	label := labelStyle.Width(9).Render(name)
+	label := labelStyle.Width(11).Render(name)
 	return arrow + label + subtitleStyle.Render(summary)
 }
 
@@ -159,3 +163,32 @@ var envBadgeStyle = lipgloss.NewStyle().
 	Border(lipgloss.RoundedBorder()).
 	BorderForeground(colorTeal).
 	Padding(0, 1)
+
+var authBadgeStyle = lipgloss.NewStyle().
+	Foreground(colorMuted).
+	Border(lipgloss.RoundedBorder()).
+	BorderForeground(colorBorder).
+	Padding(0, 1)
+
+var authActiveBadgeStyle = authBadgeStyle.
+	Bold(true).
+	Foreground(colorPrimary).
+	BorderForeground(colorPrimary)
+
+var matchStyle = lipgloss.NewStyle().Reverse(true)
+
+// detectedDark is the terminal background found on start. It has to be queried
+// before Bubble Tea takes over the terminal.
+var detectedDark = lipgloss.HasDarkBackground()
+
+// applyTheme selects the light or dark variant of all colors.
+func applyTheme(theme string) {
+	switch theme {
+	case config.ThemeDark:
+		lipgloss.SetHasDarkBackground(true)
+	case config.ThemeLight:
+		lipgloss.SetHasDarkBackground(false)
+	default:
+		lipgloss.SetHasDarkBackground(detectedDark)
+	}
+}

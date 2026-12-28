@@ -1,8 +1,11 @@
+// Command apish is a terminal API client.
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -10,20 +13,32 @@ import (
 	"github.com/PsydoV2/Apish/internal/tui"
 )
 
+// version is set by GoReleaser.
+var version = ""
+
 func main() {
-	history, err := config.LoadHistory()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warnung: history konnte nicht geladen werden: %v\n", err)
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println("apish", buildVersion())
+		return
 	}
 
-	envs, err := config.LoadEnvs()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warnung: environments konnten nicht geladen werden: %v\n", err)
-	}
-
-	p := tea.NewProgram(tui.New(history, envs))
+	state, err := config.LoadState()
+	p := tea.NewProgram(tui.New(state, err, buildVersion()), tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "Fehler beim Starten: %v\n", err)
+		fmt.Fprintf(os.Stderr, "failed to run apish: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// buildVersion falls back to the module version, which "go install" provides.
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
 }

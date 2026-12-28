@@ -1,41 +1,43 @@
 package config
 
-import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
-)
+import "slices"
 
+const envsFile = "envs.json"
+
+// EnvVar is a single variable of an environment.
 type EnvVar struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 }
 
+// Environment is a named set of variables.
 type Environment struct {
 	Name string   `json:"name"`
 	Vars []EnvVar `json:"vars"`
 }
 
+// Environments holds all environments and which one is active.
 type Environments struct {
 	Active int           `json:"active"` // -1 = none selected
 	Envs   []Environment `json:"envs"`
 }
 
-func (e *Environments) ActiveName() string {
+// ActiveName returns the name of the active environment, or "".
+func (e Environments) ActiveName() string {
 	if e.Active < 0 || e.Active >= len(e.Envs) {
 		return ""
 	}
 	return e.Envs[e.Active].Name
 }
 
-func (e *Environments) VarMap() map[string]string {
+// VarMap returns the variables of the active environment.
+func (e Environments) VarMap() map[string]string {
 	if e.Active < 0 || e.Active >= len(e.Envs) {
 		return nil
 	}
-	env := e.Envs[e.Active]
-	m := make(map[string]string, len(env.Vars))
-	for _, v := range env.Vars {
+	vars := e.Envs[e.Active].Vars
+	m := make(map[string]string, len(vars))
+	for _, v := range vars {
 		if v.Key != "" {
 			m[v.Key] = v.Value
 		}
@@ -43,44 +45,45 @@ func (e *Environments) VarMap() map[string]string {
 	return m
 }
 
+// Delete returns the environments without entry i. The active environment stays
+// the same; deleting the active one leaves none selected.
+func (e Environments) Delete(i int) Environments {
+	if i < 0 || i >= len(e.Envs) {
+		return e
+	}
+	e.Envs = slices.Delete(slices.Clone(e.Envs), i, i+1)
+	switch {
+	case i == e.Active:
+		e.Active = -1
+	case i < e.Active:
+		e.Active--
+	}
+	return e
+}
+
+// Set returns the environments with entry i replaced, or appended if i is the
+// current length.
+func (e Environments) Set(i int, env Environment) Environments {
+	e.Envs = slices.Clone(e.Envs)
+	if i == len(e.Envs) {
+		e.Envs = append(e.Envs, env)
+	} else {
+		e.Envs[i] = env
+	}
+	return e
+}
+
+// LoadEnvs reads the environments. There are none on first start.
 func LoadEnvs() (Environments, error) {
-	path, err := envsPath()
-	if err != nil {
+	e := Environments{Active: -1}
+	if err := load(envsFile, &e); err != nil {
 		return Environments{Active: -1}, err
 	}
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		return Environments{Active: -1}, nil
-	}
-	if err != nil {
-		return Environments{Active: -1}, fmt.Errorf("envs lesen: %w", err)
-	}
-	var e Environments
-	if err := json.Unmarshal(data, &e); err != nil {
-		return Environments{Active: -1}, fmt.Errorf("envs parsen: %w", err)
+	if e.Active >= len(e.Envs) || e.Active < 0 {
+		e.Active = -1
 	}
 	return e, nil
 }
 
-func SaveEnvs(e Environments) error {
-	path, err := envsPath()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return fmt.Errorf("config-verzeichnis anlegen: %w", err)
-	}
-	data, err := json.MarshalIndent(e, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0644)
-}
-
-func envsPath() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(base, "apish", "envs.json"), nil
-}
+// EnvsWriter snapshots e and returns a function that saves it.
+func EnvsWriter(e Environments) func() error { return writer(envsFile, e) }

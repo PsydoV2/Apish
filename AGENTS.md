@@ -18,13 +18,14 @@ This project strictly follows Go standard project layout conventions:
 
 - `/cmd/apish/main.go`: The entry point. It should ONLY initialize the TUI model and start the program. No business logic here.
 - `/internal/`: All core logic goes here. Do NOT place logic in the root or `/cmd/`.
-  - `/internal/tui/`: Contains the UI logic using the Bubble Tea framework.
+  - `/internal/tui/`: Contains the UI logic using the Bubble Tea framework, one file per screen.
   - `/internal/httpclient/`: Handles all HTTP networking (sending and receiving).
-  - `/internal/config/`: Manages user settings, local history, and state persistence.
+  - `/internal/webhook/`: The local server that captures incoming requests.
+  - `/internal/config/`: Manages settings, history, environments, collections, and their persistence.
 
 ## 💻 Tech Stack & Libraries
 
-- **Language:** Go (Golang) >= 1.22
+- **Language:** Go (Golang) >= 1.24
 - **TUI Framework:** `github.com/charmbracelet/bubbletea`
 - **Styling:** `github.com/charmbracelet/lipgloss`
 - **Dependencies:** Keep external dependencies to an absolute minimum. Use the Go standard library (`net/http`, `encoding/json`, `io`) wherever possible.

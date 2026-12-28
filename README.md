@@ -19,44 +19,52 @@ Postman is too heavy. `curl` is too manual. `apish` is the sweet spot.
 
 |                             |                                                                                                 |
 | --------------------------- | ----------------------------------------------------------------------------------------------- |
-| 🌐 **HTTP methods**         | GET, POST, PUT, PATCH, DELETE — each with its own accent color                                  |
+| 🌐 **HTTP methods**         | GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS                                                    |
 | 🔗 **Query params builder** | Add, edit and delete params in a KV editor; merged into the URL at send time                    |
 | 📋 **Request headers**      | Per-request custom headers with the same KV interface                                           |
 | 🔐 **Authentication**       | Bearer token, HTTP Basic, or custom API Key header                                              |
-| 📦 **Body editor**          | Key-value builder (auto-generates JSON) or raw textarea — toggle with `r`                       |
+| 📦 **Body editor**          | Key-value builder (generates JSON) or raw text                                                  |
 | 🌍 **Environments**         | Named environments with `{{variable}}` placeholders resolved at send time                       |
+| 🗂 **Collections**           | Save requests as `collection/name` and reopen them                                              |
 | 📥 **curl import**          | Paste any `curl ...` command into the URL field — method, headers and body parsed automatically |
 | 📤 **curl export**          | Copy the equivalent curl command to your clipboard in one keypress                              |
-| 🪝 **Webhook catcher**      | Start a local HTTP listener; inspect incoming requests in real time                             |
+| 🪝 **Webhook catcher**      | Local HTTP listener that keeps running in the background; replay captured requests to your app  |
 | ⏱ **Response metadata**     | Status code, content type, response time and size for every request                             |
 | 🎨 **Syntax highlighting**  | JSON, XML, HTML and YAML — adapts to your terminal color scheme                                 |
+| 🔎 **Search**                | Find text in the response body                                                                  |
 
 ---
 
 ## 📦 Installation
 
-**Linux / macOS** — kein Go nötig:
+**macOS / Linux** — [Homebrew](https://brew.sh)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/PsydoV2/Apish/main/install.sh | sh
+brew tap PsydoV2/apish https://github.com/PsydoV2/Apish
+brew install --cask apish
 ```
 
-**Windows** — PowerShell (kein Admin nötig):
+**Windows** — [Scoop](https://scoop.sh)
 
 ```powershell
-irm https://raw.githubusercontent.com/PsydoV2/Apish/main/install.ps1 | iex
+scoop bucket add apish https://github.com/PsydoV2/Apish
+scoop install apish
 ```
 
-Oder mit [Scoop](https://scoop.sh):
+**Debian / Ubuntu, Fedora, Alpine** — download the `.deb`, `.rpm` or `.apk` from the
+[latest release](https://github.com/PsydoV2/Apish/releases/latest) and install it with your package manager.
 
-```powershell
-scoop install https://raw.githubusercontent.com/PsydoV2/Apish/main/apish.json
-```
+**Go**
 
-**Mit Go:**
-
-```bash
+```sh
 go install github.com/PsydoV2/Apish/cmd/apish@latest
+```
+
+**Manually** — the [latest release](https://github.com/PsydoV2/Apish/releases/latest) has archives for every
+platform. With the GitHub CLI you can verify that a file was built by this repository:
+
+```sh
+gh attestation verify <file> --repo PsydoV2/Apish
 ```
 
 ---
@@ -75,111 +83,121 @@ go install github.com/PsydoV2/Apish/cmd/apish@latest
 
 ### Request view
 
-#### Method & URL
+The sections are URL → Params → Headers → Auth → Body.
 
-| Key         | Action                                                   |
-| ----------- | -------------------------------------------------------- |
-| `F1` – `F5` | Switch method (GET / POST / PUT / PATCH / DELETE)        |
-| `↑` / `↓`   | Browse history                                           |
-| `Tab`       | Next section — URL → Params → Headers → Auth → Body      |
-| `Esc`       | Previous section                                         |
-| `Enter`     | Send (GET / DELETE) or jump to body (POST / PUT / PATCH) |
-| `ctrl+s`    | Send from anywhere                                       |
-| `ctrl+y`    | Copy curl command to clipboard                           |
+| Key                 | Action                                                              |
+| ------------------- | ------------------------------------------------------------------- |
+| `F1` – `F7`         | Method (GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS)         |
+| `Tab` / `Shift+Tab` | Next / previous section                                             |
+| `Esc`               | Previous section; in the URL field: leave; while sending: cancel    |
+| `ctrl+s`            | Send from anywhere                                                  |
+| `ctrl+o`            | Save to a collection                                                |
+| `ctrl+y`            | Copy as curl command (POSIX shell syntax)                           |
+| `Enter`             | In the URL field: send, or jump to the body (POST / PUT / PATCH)    |
+| `↑` / `↓`           | In the URL field: browse history                                    |
 
-> Paste a `curl ...` command into the URL field and press `Enter` to import the full request automatically.
+> Paste a `curl ...` command into the URL field and press `Enter` to import it. File uploads and multipart forms are not supported.
 
-#### Query Params & Request Headers
+A missing scheme is completed: `http://` for localhost, `https://` for everything else.
+
+#### Params, headers and body fields
 
 | Key     | Action                           |
 | ------- | -------------------------------- |
 | `n`     | Add entry                        |
 | `d`     | Delete selected                  |
-| `Enter` | Edit selected                    |
-| `Tab`   | Switch Key ↔ Value while editing |
-| `Esc`   | Cancel / back                    |
+| `Enter` | Edit selected / confirm          |
+| `Tab`   | Switch key ↔ value while editing |
+| `Esc`   | Cancel editing                   |
 
 #### Auth
 
-| Key | Action                               |
-| --- | ------------------------------------ |
-| `1` | No auth                              |
-| `2` | Bearer token                         |
-| `3` | HTTP Basic (username + password)     |
-| `4` | API Key (custom header name + value) |
+| Key           | Action                                             |
+| ------------- | -------------------------------------------------- |
+| `1` – `4`     | None / Bearer token / HTTP Basic / API key header  |
+| `←` / `→`     | Change the type                                    |
+| `Tab` / `Esc` | Into the fields / back to the type                 |
 
-> Sensitive fields (token, password, API key value) are masked with `•` while typing.
+#### Body _(POST / PUT / PATCH / DELETE)_
 
-#### Body _(POST / PUT / PATCH only)_
+`r` opens the raw editor, `ctrl+r` returns to the fields if the text is a JSON object.
 
-| Key     | Action                       |
-| ------- | ---------------------------- |
-| `n`     | Add field                    |
-| `d`     | Delete selected              |
-| `Enter` | Edit selected                |
-| `r`     | Toggle KV builder ↔ raw JSON |
+In the fields, anything that is valid JSON keeps its type: `42`, `true`, `null`, `[1, 2]`, `{"a": 1}`.
+Everything else is a string, including `01234`. Quote a value to force a string: `"42"`.
 
 ---
 
 ### Response view
 
-| Key             | Action                         |
-| --------------- | ------------------------------ |
-| `j` / `k`       | Scroll                         |
-| `PgUp` / `PgDn` | Page scroll                    |
-| `h`             | Toggle response headers        |
-| `c`             | Copy curl command to clipboard |
-| `e`             | Back to request editor         |
-| `Esc`           | Back to menu                   |
+| Key                 | Action                          |
+| ------------------- | ------------------------------- |
+| `j` / `k`           | Scroll                          |
+| `PgUp` / `PgDn`     | Page scroll                     |
+| `←` / `→`           | Scroll sideways                 |
+| `/`, then `n` / `N` | Search, next / previous match   |
+| `h`                 | Toggle headers / body           |
+| `c` / `b`           | Copy curl command / body        |
+| `e`                 | Back to the request             |
+| `Esc`               | End search, or back to the menu |
+
+---
+
+### Collections
+
+`Enter` opens a saved request, `d` pressed twice deletes it.
+
+Literal tokens, passwords and API keys from the auth section are not saved. Use a `{{variable}}` and keep the secret in an environment.
 
 ---
 
 ### Webhook catcher
 
-Start a local HTTP server on any port. Incoming requests stream into a live list — select one to inspect the full headers and body.
+Captures requests on a local port. By default it is only reachable from this machine; change that in the settings.
 
-| Key     | Action                 |
-| ------- | ---------------------- |
-| `Enter` | View request detail    |
-| `Esc`   | Stop server and return |
+| Key     | Action                                                                    |
+| ------- | ------------------------------------------------------------------------- |
+| `Enter` | View request detail                                                       |
+| `r`     | Replay: open as a request to the "Replay to" address, with the exact body |
+| `s`     | Stop the server                                                           |
+| `Esc`   | Back to the menu, the server keeps running                                |
 
 ---
 
 ### Environments
 
-Define named environments with key-value variables. Any `{{variableName}}` in a URL, header, or body is replaced with the matching value from the active environment at send time.
+`{{variable}}` in a URL, param, header, auth field or body is replaced by the value from the active environment when sending.
 
-| Key     | Action          |
-| ------- | --------------- |
-| `n`     | New environment |
-| `Enter` | Edit selected   |
-| `Space` | Set as active   |
-| `d`     | Delete selected |
-| `Esc`   | Back to menu    |
+| Key                 | Action                  |
+| ------------------- | ----------------------- |
+| `Enter` / `Space`   | Activate / deactivate   |
+| `e`                 | Edit                    |
+| `n`                 | New environment         |
+| `d` twice           | Delete                  |
+| `Esc`               | Back to the menu        |
 
-Inside the editor:
+In the editor, `Tab` switches between name and variables. `ctrl+s` or `Esc` saves and returns.
 
-| Key      | Action                                      |
-| -------- | ------------------------------------------- |
-| `Tab`    | Switch between name field and variable list |
-| `n`      | Add variable                                |
-| `d`      | Delete selected variable                    |
-| `Enter`  | Edit selected variable                      |
-| `ctrl+s` | Save and return                             |
-| `Esc`    | Discard and return                          |
+---
+
+### Settings
+
+Request timeout, history size, theme, and whether the webhook catcher is reachable from the network.
 
 ---
 
 ## 📁 Local data
 
-All data is stored on your machine — nothing leaves without your action.
+All data is stored on your machine, in files only your user can read.
 
-| File                           | Content                                  |
-| ------------------------------ | ---------------------------------------- |
-| `~/.config/apish/history.json` | Sent request history (up to 100 entries) |
-| `~/.config/apish/envs.json`    | Environment definitions and active index |
+| File               | Content                                                          |
+| ------------------ | ---------------------------------------------------------------- |
+| `history.json`     | Sent requests, with `{{variables}}` unresolved and without auth  |
+| `collections.json` | Saved requests                                                   |
+| `envs.json`        | Environments, including their values in plain text               |
+| `settings.json`    | Settings                                                         |
 
-> On Windows: `%AppData%\apish\`
+They are in `~/.config/apish/` on Linux, `~/Library/Application Support/apish/` on macOS and `%AppData%\apish\` on Windows.
+Set `APISH_CONFIG_DIR` to use another directory.
 
 ---
 
@@ -187,11 +205,22 @@ All data is stored on your machine — nothing leaves without your action.
 
 |                     |                                                          |
 | ------------------- | -------------------------------------------------------- |
-| Language            | Go ≥ 1.22                                                |
+| Language            | Go ≥ 1.24                                                |
 | TUI framework       | [Bubble Tea](https://github.com/charmbracelet/bubbletea) |
 | Styling             | [Lip Gloss](https://github.com/charmbracelet/lipgloss)   |
 | Syntax highlighting | [Chroma](https://github.com/alecthomas/chroma)           |
 | Clipboard           | [atotto/clipboard](https://github.com/atotto/clipboard)  |
+
+## 🚢 Releasing
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+GitHub Actions runs the tests, builds all packages with [GoReleaser](https://goreleaser.com), publishes the release
+and updates the Homebrew cask and the Scoop manifest in this repository. A tag like `v1.2.3-rc.1` becomes a prerelease
+and leaves both untouched.
 
 ---
 

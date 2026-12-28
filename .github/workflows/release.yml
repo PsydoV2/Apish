@@ -1,54 +1,44 @@
+# Pushing a version tag publishes a release:
+#
+#   git tag v1.2.3 && git push origin v1.2.3
 name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # release, Homebrew cask and Scoop manifest
+      id-token: write # signs the provenance
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-
-      - uses: actions/setup-go@v5
+          fetch-depth: 0 # for the changelog
+      - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
-          cache: true
-
-      - uses: goreleaser/goreleaser-action@v6
+          go-version: stable
+      - uses: goreleaser/goreleaser-action@v7
         with:
-          version: latest
+          version: "~> v2"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Update Scoop manifest
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          TAG="${GITHUB_REF_NAME}"
-
-          # Download checksums from the release
-          curl -fsSL "https://github.com/PsydoV2/Apish/releases/download/${TAG}/checksums.txt" -o checksums.txt
-
-          HASH=$(grep "apish_${VERSION}_windows_amd64.zip" checksums.txt | awk '{print $1}')
-
-          jq \
-            --arg version "$VERSION" \
-            --arg hash "$HASH" \
-            --arg url "https://github.com/PsydoV2/Apish/releases/download/${TAG}/apish_${VERSION}_windows_amd64.zip" \
-            '.version = $version | .architecture["64bit"].url = $url | .architecture["64bit"].hash = $hash' \
-            apish.json > apish.json.tmp && mv apish.json.tmp apish.json
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apish.json
-          git commit -m "chore: update scoop manifest to ${TAG}"
-          git push origin HEAD:main
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: dist/checksums.txt

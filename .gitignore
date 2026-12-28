@@ -1,1 +1,9 @@
-tmp/
+/dist/
+/tmp/
+/apish
+/apish.exe
+*.test
+coverage.out
+build-errors.log
+
+.claude/settings.local.json

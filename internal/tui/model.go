@@ -1,16 +1,17 @@
+// Package tui implements the terminal user interface.
+//
+// Every screen has its own file with an update function and a view function.
 package tui
 
 import (
-	"net/http"
-	"time"
+	"context"
 
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/PsydoV2/Apish/internal/config"
-	"github.com/PsydoV2/Apish/internal/webhook"
+	"github.com/PsydoV2/Apish/internal/httpclient"
 )
 
 type view int
@@ -18,7 +19,9 @@ type view int
 const (
 	menuView view = iota
 	requestView
+	saveView
 	responseView
+	collectionsView
 	webhookSetupView
 	webhookLiveView
 	settingsView
@@ -30,249 +33,132 @@ type field int
 
 const (
 	fieldURL field = iota
-	fieldParams  // Query-Parameter
-	fieldHeaders // Request-Headers
-	fieldAuth    // Authentifizierung
+	fieldParams
+	fieldHeaders
+	fieldAuth
 	fieldBody
 )
 
-var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
+var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
 func hasBody(method string) bool {
-	return method == "POST" || method == "PUT" || method == "PATCH"
+	return method == "POST" || method == "PUT" || method == "PATCH" || method == "DELETE"
 }
 
-type authKind int
-
-const (
-	authNone   authKind = iota
-	authBearer          // Authorization: Bearer <token>
-	authBasic           // Authorization: Basic base64(user:pass)
-	authAPIKey          // <header-name>: <value>
-)
-
-const (
-	verticalOverhead   = 13
-	horizontalOverhead = 10
-)
-
+// Model is the state of the whole application.
 type Model struct {
+	version    string
 	activeView view
 	width      int
 	height     int
+	notice     notice
+	deleting   bool // the next "d" deletes, any other key cancels
 
-	// Menu
-	choices []string
-	cursor  int
+	menuCursor int
 
-	// Request — URL
+	// Persisted data
+	settings    config.Settings
+	history     config.History
+	envs        config.Environments
+	collections config.Collections
+
+	// Request form
+	origin      view // where Esc leads to
 	methodIdx   int
 	activeField field
 	urlInput    textinput.Model
-	history     config.History
-	historyIdx  int
+	params      kvEditor
+	headers     kvEditor
+	auth        authForm
+	bodyMode    bodyMode
+	bodyKV      kvEditor
+	bodyInput   textarea.Model
+	bodySource  string // exact text put into bodyInput, which normalizes it ...
+	bodyShown   string // ... to this
+	historyIdx  int    // -1 = not browsing
+	savedPath   string // path of the loaded saved request
 
-	// Query-Parameter KV-Builder
-	queryParams []kvPair
-	qpCursor    int
-	qpEditing   bool
-	qpFocused   int
-	qpKeyInput  textinput.Model
-	qpValInput  textinput.Model
+	// Save prompt
+	saveInput     textinput.Model
+	saveOverwrite string // path confirmed to be overwritten
 
-	// Request-Headers KV-Builder
-	headersKV   []kvPair
-	hdrCursor   int
-	hdrEditing  bool
-	hdrFocused  int
-	hdrKeyInput textinput.Model
-	hdrValInput textinput.Model
+	collCursor int
 
-	// Auth
-	authKind        authKind
-	authFocused     int // -1=Typ-Auswahl, 0=erstes Feld, 1=zweites Feld
-	tokenInput      textinput.Model // Bearer Token
-	authUserInput   textinput.Model // Basic: Benutzername
-	authPassInput   textinput.Model // Basic: Passwort
-	apiKeyNameInput textinput.Model // API Key: Header-Name
-	apiKeyValInput  textinput.Model // API Key: Wert
+	// Request in flight, or the last one sent
+	loading bool
+	reqID   int
+	cancel  context.CancelFunc
+	sent    httpclient.Request
 
-	// Body
-	bodyMode   bodyMode
-	kvPairs    []kvPair
-	kvCursor   int
-	kvEditing  bool
-	kvFocused  int
-	kvKeyInput textinput.Model
-	kvValInput textinput.Model
-	bodyInput  textarea.Model
+	response responsePane
+	hook     hookState
 
-	// Response
-	viewport        viewport.Model
-	requestURL      string
-	requestMethod   string
-	requestBody     string
-	requestHeaders  map[string]string
-	response        string
-	contentType     string
-	statusCode      int
-	statusText      string
-	responseHeaders http.Header
-	responseDuration time.Duration
-	responseSize    int
-	showHeaders     bool
-	curlCopied      bool
-	bodyCopied      bool
-	loading         bool
-	err             error
+	settingsCursor int
 
-	// Webhook
-	webhookPortInput textinput.Model
-	webhookCh        chan webhook.Request
-	webhookStop      chan struct{}
-	webhookRequests  []webhook.Request
-	webhookCursor    int
-	webhookDetail    bool
-	webhookVP        viewport.Model
-	webhookPort      int
-	webhookErr       error
-
-	// Environments
-	envs          config.Environments
-	envCursor     int
-	envEditIdx    int
-	envNameInput  textinput.Model
-	envNameFocused bool
-	envVarKV      []kvPair
-	envVarCursor  int
-	envVarEditing bool
-	envVarFocused int
-	envVarKeyIn   textinput.Model
-	envVarValIn   textinput.Model
+	// Environment editor
+	envCursor    int
+	envEditIdx   int
+	envNameInput textinput.Model
+	envOnName    bool
+	envVars      kvEditor
 }
 
-func New(history config.History, envs config.Environments) Model {
-	ti := textinput.New()
-	ti.Placeholder = "https://api.example.com/users  (or paste curl ...)"
-	ti.CharLimit = 1000
-	ti.Width = 60
+// New creates the model from the loaded state. A loadErr is shown to the user.
+func New(state config.State, loadErr error, version string) Model {
+	applyTheme(state.Settings.Theme)
 
-	// Query Params
-	qpKey := textinput.New()
-	qpKey.Placeholder = "param"
-	qpKey.Width = 22
-	qpVal := textinput.New()
-	qpVal.Placeholder = "value"
-	qpVal.Width = 26
+	body := textarea.New()
+	body.Placeholder = "{\n  \"key\": \"value\"\n}"
+	body.ShowLineNumbers = false
+	body.MaxHeight = 0 // the default limits the number of lines
+	body.SetWidth(60)
+	body.SetHeight(8)
 
-	// Headers
-	hdrKey := textinput.New()
-	hdrKey.Placeholder = "Header-Name"
-	hdrKey.Width = 22
-	hdrVal := textinput.New()
-	hdrVal.Placeholder = "value"
-	hdrVal.Width = 26
-
-	// Auth
-	tok := textinput.New()
-	tok.Placeholder = "eyJhbGci..."
-	tok.Width = 50
-	tok.EchoMode = textinput.EchoPassword
-	tok.EchoCharacter = '•'
-
-	aUser := textinput.New()
-	aUser.Placeholder = "username"
-	aUser.Width = 30
-
-	aPass := textinput.New()
-	aPass.Placeholder = "password"
-	aPass.Width = 30
-	aPass.EchoMode = textinput.EchoPassword
-	aPass.EchoCharacter = '•'
-
-	apiName := textinput.New()
-	apiName.Placeholder = "X-API-Key"
-	apiName.Width = 22
-
-	apiVal := textinput.New()
-	apiVal.Placeholder = "sk-..."
-	apiVal.Width = 30
-	apiVal.EchoMode = textinput.EchoPassword
-	apiVal.EchoCharacter = '•'
-
-	// Body KV
-	kvKey := textinput.New()
-	kvKey.Placeholder = "key"
-	kvKey.Width = 22
-	kvVal := textinput.New()
-	kvVal.Placeholder = "value"
-	kvVal.Width = 26
-
-	ta := textarea.New()
-	ta.Placeholder = "{\n  \"key\": \"value\"\n}"
-	ta.SetWidth(60)
-	ta.SetHeight(8)
-	ta.ShowLineNumbers = false
-
-	// Webhook port
-	port := textinput.New()
-	port.Placeholder = "8080"
-	port.SetValue("8080")
-	port.CharLimit = 5
-	port.Width = 10
-
-	// Env editing
-	envName := textinput.New()
-	envName.Placeholder = "environment-name"
-	envName.Width = 40
-
-	envVarKey := textinput.New()
-	envVarKey.Placeholder = "variable"
-	envVarKey.Width = 22
-	envVarVal := textinput.New()
-	envVarVal.Placeholder = "value"
-	envVarVal.Width = 26
-
-	return Model{
-		activeView:       menuView,
-		methodIdx:        0,
-		activeField:      fieldURL,
-		historyIdx:       -1,
-		bodyMode:         bodyModeKV,
-		kvPairs:          []kvPair{},
-		queryParams:      []kvPair{},
-		headersKV:        []kvPair{},
-		authKind:         authNone,
-		authFocused:      -1,
-		history:          history,
-		envs:             envs,
-		webhookPort:      8080,
-		webhookPortInput: port,
-		choices: []string{
-			"Send API Request",
-			"Start Webhook Catcher",
-			"Environments",
-			"Settings",
-		},
-		urlInput:        ti,
-		qpKeyInput:      qpKey,
-		qpValInput:      qpVal,
-		hdrKeyInput:     hdrKey,
-		hdrValInput:     hdrVal,
-		tokenInput:      tok,
-		authUserInput:   aUser,
-		authPassInput:   aPass,
-		apiKeyNameInput: apiName,
-		apiKeyValInput:  apiVal,
-		kvKeyInput:      kvKey,
-		kvValInput:      kvVal,
-		bodyInput:       ta,
-		envNameInput:    envName,
-		envVarKeyIn:     envVarKey,
-		envVarValIn:     envVarVal,
+	m := Model{
+		version:      version,
+		settings:     state.Settings,
+		history:      state.History,
+		envs:         state.Envs,
+		collections:  state.Collections,
+		historyIdx:   -1,
+		urlInput:     newInput("https://api.example.com/users  (or paste curl ...)", 60),
+		params:       newKVEditor("PARAM", "VALUE", "param"),
+		headers:      newKVEditor("HEADER", "VALUE", "Header-Name"),
+		auth:         newAuthForm(),
+		bodyKV:       newKVEditor("KEY", "VALUE", "key"),
+		bodyInput:    body,
+		saveInput:    newInput("collection/name", 50),
+		response:     newResponsePane(),
+		hook:         newHookState(),
+		envNameInput: newInput("environment-name", 40),
+		envVars:      newKVEditor("VARIABLE", "VALUE", "variable"),
 	}
+	if loadErr != nil {
+		m = m.withError(loadErr)
+	}
+	return m
 }
 
-func (m Model) Init() tea.Cmd {
-	return nil
+// Init implements tea.Model.
+func (m Model) Init() tea.Cmd { return nil }
+
+func (m Model) withError(err error) Model {
+	m.notice = notice{text: err.Error(), isErr: true}
+	return m
+}
+
+func (m Model) withInfo(text string) Model {
+	m.notice = notice{text: text}
+	return m
+}
+
+// confirmDelete asks to press the key again; ok is true on the second press.
+func (m Model) confirmDelete(name string) (_ Model, ok bool) {
+	if m.deleting {
+		m.deleting = false
+		return m, true
+	}
+	m.deleting = true
+	m.notice = notice{text: "press d again to delete " + name, isErr: true}
+	return m, false
 }
