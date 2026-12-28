@@ -1,19 +1,19 @@
 {
-    "version": "0.2.0",
+    "version": "0.3.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/PsydoV2/Apish/releases/download/v0.2.0/apish_0.2.0_windows_amd64.zip",
+            "url": "https://github.com/PsydoV2/Apish/releases/download/v0.3.0/apish_0.3.0_windows_amd64.zip",
             "bin": [
                 "apish.exe"
             ],
-            "hash": "4de03246f591c334878fc074f3999fc6ef693b30189ec0672e342a3983144a67"
+            "hash": "d4f1b4f19df7dba9c685759363aabae7ab3c72499634e1f1994779503090c44e"
         },
         "arm64": {
-            "url": "https://github.com/PsydoV2/Apish/releases/download/v0.2.0/apish_0.2.0_windows_arm64.zip",
+            "url": "https://github.com/PsydoV2/Apish/releases/download/v0.3.0/apish_0.3.0_windows_arm64.zip",
             "bin": [
                 "apish.exe"
             ],
-            "hash": "a6b253b724027fb3041a5fcb26ed10c79eb50a99680d0c7cd3998a18cd572f5f"
+            "hash": "712f94fb8ae3ffcea2c3d2d5096cb6341d0d0dd43c5f57be24f6fa7fddc8a842"
         }
     },
     "homepage": "https://github.com/PsydoV2/Apish",
