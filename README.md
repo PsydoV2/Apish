@@ -94,7 +94,7 @@ Start `apish` and pick "API Request". The available keys are always shown at the
 | `ctrl+o` | save to a collection |
 | `ctrl+y` | copy as curl command |
 
-In the URL field, `↑` and `↓` go through the history. In the response, `r` sends the request again. Without a scheme, apish uses `http://` for localhost and `https://` for everything else.
+In the URL field, `↑` and `↓` go through the history. In the response, `r` sends the request again and `v` captures a value. Without a scheme, apish uses `http://` for localhost and `https://` for everything else.
 
 If the terminal is at least 140 columns wide, request and response are shown side by side.
 
@@ -122,6 +122,25 @@ An environment is a set of variables, for example one for staging and one for pr
 ### Collections
 
 Requests are saved as `collection/name`. Tokens and passwords from the auth section are left out, unless they are a variable like `{{token}}`.
+
+When saving, `Tab` switches between two places:
+
+- **Personal:** only for you, in the apish config directory.
+- **Project:** as `.apish/collection/name.json` in your repository, one readable file per request. Commit the directory to share requests with your team.
+
+apish looks for `.apish` in the current directory and its parents, up to the root of the Git repository. Environments are never stored there, so everyone sets their own values for `{{host}}` or `{{token}}`. Before saving to a project, apish warns about headers, params and body fields that look like a secret.
+
+### Capturing values
+
+To use a value from a response in other requests, for example a token after logging in, press `v` in the response and pick it. It is stored as a variable in the active environment. Without an active environment it is kept until apish exits.
+
+The rule is added to the "Capture" section of the request and runs again after each successful response. You can also write rules yourself:
+
+| Rule | Value |
+| --- | --- |
+| `data.items[0].id` | from a JSON body |
+| `data["odd key"]` | key with special characters |
+| `header:Location` | response header |
 
 ### Webhooks
 

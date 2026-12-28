@@ -131,11 +131,10 @@ func statusBadge(code int, text string) string {
 }
 
 // methodLabel renders a colored method name for the response view.
-func methodLabel(method string) string {
-	return lipgloss.NewStyle().
-		Bold(true).
-		Foreground(methodColor(method)).
-		Render(method)
+func methodLabel(method string) string { return methodStyle(method).Render(method) }
+
+func methodStyle(method string) lipgloss.Style {
+	return lipgloss.NewStyle().Bold(true).Foreground(methodColor(method))
 }
 
 var errorStyle = lipgloss.NewStyle().

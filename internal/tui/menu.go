@@ -36,6 +36,7 @@ func updateMenu(m Model, msg tea.Msg) (Model, tea.Cmd) {
 			return m.openHistory(menuView)
 		case menuCollections:
 			m.activeView = collectionsView
+			return m, loadProjectCmd
 		case menuWebhook:
 			return m.openWebhook()
 		case menuEnvs:
@@ -64,7 +65,7 @@ func viewMenu(m Model) string {
 	items := [menuItems][2]string{
 		menuRequest:     {"API Request", request},
 		menuHistory:     {"History", fmt.Sprintf("%d sent requests", len(m.history.Entries))},
-		menuCollections: {"Collections", fmt.Sprintf("%d saved requests", len(m.collections.Requests))},
+		menuCollections: {"Collections", fmt.Sprintf("%d saved requests", m.savedCount())},
 		menuWebhook:     {"Webhook Catcher", hook},
 		menuEnvs:        {"Environments", env},
 		menuSettings:    {"Settings", "Timeout, history size, theme, network access"},

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 	"time"
 )
@@ -22,6 +24,10 @@ type HistoryEntry struct {
 	Headers []KV   `json:"headers,omitempty"`
 	Body    string `json:"body,omitempty"`
 
+	// Captures maps variables to the response values they are set to, see package
+	// capture.
+	Captures []KV `json:"captures,omitempty"`
+
 	// Only set in the history, not in collections.
 	Sent     time.Time     `json:"sent,omitzero"`
 	Status   int           `json:"status,omitempty"` // 0 = no response
@@ -30,8 +36,17 @@ type HistoryEntry struct {
 
 // SameRequest reports whether both entries describe the same request.
 func (e HistoryEntry) SameRequest(o HistoryEntry) bool {
-	return e.URL == o.URL && e.Method == o.Method && e.Body == o.Body &&
-		slices.Equal(e.Params, o.Params) && slices.Equal(e.Headers, o.Headers)
+	return e.URL == o.URL && e.Method == o.Method && sameBody(e.Body, o.Body) &&
+		slices.Equal(e.Captures, o.Captures) && slices.Equal(e.Params, o.Params) && slices.Equal(e.Headers, o.Headers)
+}
+
+// sameBody ignores the formatting of JSON.
+func sameBody(a, b string) bool {
+	if a == b {
+		return true
+	}
+	var bufA, bufB bytes.Buffer
+	return json.Compact(&bufA, []byte(a)) == nil && json.Compact(&bufB, []byte(b)) == nil && bytes.Equal(bufA.Bytes(), bufB.Bytes())
 }
 
 // History is the list of sent requests, oldest first.

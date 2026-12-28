@@ -17,8 +17,9 @@ import (
 
 // responsePane shows the last response.
 type responsePane struct {
-	done        bool               // there is a response or an error
-	req         httpclient.Request // the request it belongs to
+	done        bool                // there is a response or an error
+	req         httpclient.Request  // the request it belongs to
+	entry       config.HistoryEntry // the same with {{variables}}
 	resp        httpclient.Response
 	err         error
 	body        renderedBody
@@ -46,14 +47,15 @@ func (m Model) handleResponse(msg responseMsg) (Model, tea.Cmd) {
 	m.cancel()
 	m.activeView = responseView
 	m.response = newResponsePane()
-	m.response.done, m.response.req = true, m.sent
+	m.response.done, m.response.req, m.response.entry = true, m.sent, m.sentEntry
 	m.response.resp, m.response.err, m.response.body = msg.resp, msg.err, msg.body
 	m.history = m.history.WithResult(msg.resp.StatusCode, msg.resp.Duration)
 	m.response = m.response.refresh()
+	m, capture := m.runCaptures()
 	if msg.resp.Truncated {
 		m = m.withError(fmt.Errorf("response is larger than %s and was cut off", formatSize(httpclient.MaxBody)))
 	}
-	return m, saveCmd(config.HistoryWriter(m.history))
+	return m, tea.Batch(capture, saveCmd(config.HistoryWriter(m.history)))
 }
 
 // refresh updates the viewport content.
@@ -150,6 +152,11 @@ func updateResponse(m Model, msg tea.Msg) (Model, tea.Cmd) {
 			return m.showRequest()
 		case "r", "ctrl+s":
 			return m.send()
+		case "v":
+			if r.err != nil {
+				return m, nil
+			}
+			return m.openPick()
 		case "c":
 			return m, copyCmd(buildCurlCmd(r.req), "curl command")
 		case "b":
@@ -224,7 +231,7 @@ func viewResponse(m Model) string {
 	if r.showHeaders {
 		toggle = "body"
 	}
-	hints := []hint{{"r", "send again"}, {"e", "edit"}, {"h", toggle}, {"/", "search"}, {"j/k ←/→", "scroll"},
+	hints := []hint{{"r", "send again"}, {"e", "edit"}, {"v", "capture a value"}, {"h", toggle}, {"/", "search"}, {"j/k ←/→", "scroll"},
 		{"b", "copy body"}, {"c", "copy curl"}, {"q", "menu"}}
 	if r.searching {
 		hints = []hint{{"Enter", "search"}, {"Esc", "cancel"}}

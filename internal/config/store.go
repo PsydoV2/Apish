@@ -18,8 +18,8 @@ const DirEnv = "APISH_CONFIG_DIR"
 
 var (
 	mu      sync.Mutex
-	issued  = map[string]uint64{} // newest ticket handed out per file
-	written = map[string]uint64{} // newest ticket written per file
+	issued  = map[string]uint64{} // newest ticket handed out per path
+	written = map[string]uint64{} // newest ticket written per path
 )
 
 // Dir returns the directory holding all apish data files.
@@ -66,44 +66,51 @@ func load(name string, v any) error {
 // writer serializes v right away and returns a function that writes it to disk.
 //
 // Splitting the two lets the UI take the snapshot synchronously and do the I/O
-// in the background. If a newer snapshot of the same file was written in the
-// meantime the write is skipped, so the last change always wins.
+// in the background.
 func writer(name string, v any) func() error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return func() error { return fmt.Errorf("failed to encode %s: %w", name, err) }
 	}
+	dir, err := Dir()
+	if err != nil {
+		return func() error { return err }
+	}
+	// The data may contain secrets, so only the user has access.
+	return inOrder(filepath.Join(dir, name), func(path string) error {
+		return writeFile(path, data, 0o700, 0o600)
+	})
+}
 
+// inOrder returns a function that runs op on path. If a newer operation on the
+// same path was already run it does nothing, so the last change always wins.
+func inOrder(path string, op func(path string) error) func() error {
 	mu.Lock()
-	issued[name]++
-	ticket := issued[name]
+	issued[path]++
+	ticket := issued[path]
 	mu.Unlock()
 
 	return func() error {
 		mu.Lock()
 		defer mu.Unlock()
-		if written[name] > ticket {
+		if written[path] > ticket {
 			return nil
 		}
-		dir, err := Dir()
-		if err != nil {
-			return err
+		if err := op(path); err != nil {
+			return fmt.Errorf("failed to save %s: %w", filepath.Base(path), err)
 		}
-		if err := writeFile(dir, name, data); err != nil {
-			return fmt.Errorf("failed to save %s: %w", name, err)
-		}
-		written[name] = ticket
+		written[path] = ticket
 		return nil
 	}
 }
 
-// writeFile replaces dir/name atomically. The data may contain secrets, so both
-// the directory and the file (via os.CreateTemp) are only accessible to the user.
-func writeFile(dir, name string, data []byte) (err error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+// writeFile replaces path atomically and creates missing directories.
+func writeFile(path string, data []byte, dirMode, mode fs.FileMode) (err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, name+".tmp-*")
+	tmp, err := os.CreateTemp(dir, ".apish-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -121,5 +128,8 @@ func writeFile(dir, name string, data []byte) (err error) {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, name))
+	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }

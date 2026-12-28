@@ -58,7 +58,7 @@ func updateHistory(m Model, msg tea.Msg) (Model, tea.Cmd) {
 			}
 			m.histFilter.Blur()
 			m = m.applyEntry(m.history.Entries[matches[m.histCursor]])
-			m.savedPath = ""
+			m.saved = savedRef{}
 			return m.openRequest(menuView)
 		}
 		m.histCursor = 0

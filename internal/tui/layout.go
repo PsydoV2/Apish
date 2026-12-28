@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
@@ -167,8 +168,15 @@ func position(cursor, total int) string {
 	return subtitleStyle.Render(fmt.Sprintf("%d of %d", cursor+1, total))
 }
 
-// truncate shortens s to at most n characters.
+// truncate shortens s to at most n characters for display. Control characters are
+// removed, because s may come from a response or from a file in a repository.
 func truncate(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
 	if utf8.RuneCountInString(s) <= n {
 		return s
 	}

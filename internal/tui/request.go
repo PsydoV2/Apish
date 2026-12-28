@@ -23,12 +23,12 @@ func (m Model) newRequest() (Model, tea.Cmd) {
 		}
 	}
 	m = m.applyEntry(config.HistoryEntry{Method: methods[0]})
-	m.savedPath = ""
+	m.saved = savedRef{}
 	return m.openRequest(menuView)
 }
 
 func isEmpty(e config.HistoryEntry) bool {
-	return e.URL == "" && e.Body == "" && len(e.Params) == 0 && len(e.Headers) == 0
+	return e.URL == "" && e.Body == "" && len(e.Params) == 0 && len(e.Headers) == 0 && len(e.Captures) == 0
 }
 
 // unsent reports whether the form has content that is neither in the history
@@ -38,7 +38,8 @@ func (m Model) unsent() bool {
 	if isEmpty(e) || slices.ContainsFunc(m.history.Entries, e.SameRequest) {
 		return false
 	}
-	return !slices.ContainsFunc(m.collections.Requests, func(r config.SavedRequest) bool { return e.SameRequest(r.Request) })
+	return !slices.ContainsFunc(m.collections.Requests, func(r config.SavedRequest) bool { return e.SameRequest(r.Request) }) &&
+		!slices.ContainsFunc(m.project.Requests, func(r config.SavedRequest) bool { return e.SameRequest(r.Request) })
 }
 
 // showRequest returns to the request form as it was left.
@@ -62,6 +63,7 @@ func (m Model) commitEdits() Model {
 	m.params = m.params.commit()
 	m.headers = m.headers.commit()
 	m.bodyKV = m.bodyKV.commit()
+	m.captures = m.captures.commit()
 	return m
 }
 
@@ -81,22 +83,24 @@ func (m Model) focusField(f field) (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) nextField() (Model, tea.Cmd) {
-	if m.activeField == fieldBody || m.activeField == fieldAuth && !hasBody(m.method()) {
-		return m.focusField(fieldURL)
+// fields returns the visible sections in their order.
+func (m Model) fields() []field {
+	if hasBody(m.method()) {
+		return []field{fieldURL, fieldParams, fieldHeaders, fieldAuth, fieldBody, fieldCaptures}
 	}
-	return m.focusField(m.activeField + 1)
+	return []field{fieldURL, fieldParams, fieldHeaders, fieldAuth, fieldCaptures}
 }
 
-func (m Model) prevField() (Model, tea.Cmd) {
-	if m.activeField == fieldURL {
-		if hasBody(m.method()) {
-			return m.focusField(fieldBody)
-		}
-		return m.focusField(fieldAuth)
-	}
-	return m.focusField(m.activeField - 1)
+// moveField focuses the section step places further, starting over at the end.
+func (m Model) moveField(step int) (Model, tea.Cmd) {
+	fields := m.fields()
+	i := slices.Index(fields, m.activeField)
+	return m.focusField(fields[(i+step+len(fields))%len(fields)])
 }
+
+func (m Model) nextField() (Model, tea.Cmd) { return m.moveField(1) }
+
+func (m Model) prevField() (Model, tea.Cmd) { return m.moveField(-1) }
 
 func (m Model) setMethod(i int) (Model, tea.Cmd) {
 	m.methodIdx = i
@@ -124,7 +128,7 @@ func updateRequest(m Model, msg tea.Msg) (Model, tea.Cmd) {
 			return m.send()
 		case "ctrl+y":
 			m = m.commitEdits()
-			req, err := m.spec().resolve(m.envs.VarMap())
+			req, err := m.spec().resolve(m.vars())
 			if err != nil {
 				return m.withError(err), nil
 			}
@@ -162,6 +166,8 @@ func updateRequest(m Model, msg tea.Msg) (Model, tea.Cmd) {
 		m.auth, cmd, handled = m.auth.update(msg)
 	case fieldBody:
 		m, cmd, handled = updateBody(m, msg)
+	case fieldCaptures:
+		m.captures, cmd, handled = m.captures.update(msg)
 	}
 	if handled || !isKey {
 		return m, cmd
@@ -276,7 +282,7 @@ func (m Model) showHistory(i int) Model {
 	if m.historyIdx < 0 || m.historyIdx >= len(m.history.Entries) {
 		m.draft = m.spec().entry()
 	}
-	m.savedPath = ""
+	m.saved = savedRef{}
 	if i >= len(m.history.Entries) {
 		m = m.applyEntry(m.draft)
 		m.historyIdx = -1
@@ -294,6 +300,7 @@ func (m Model) applyEntry(e config.HistoryEntry) Model {
 	m.methodIdx = max(slices.Index(methods, e.Method), 0)
 	m.params = m.params.withPairs(e.Params)
 	m.headers = m.headers.withPairs(e.Headers)
+	m.captures = m.captures.withPairs(e.Captures)
 	m = m.setRawBody("")
 	pairs, ok := jsonToKV(e.Body)
 	if e.Body != "" && !ok {
@@ -331,19 +338,20 @@ func (m Model) importCurl(input string) (Model, error) {
 	})
 	// Never combine the imported request with credentials of another one.
 	m.auth = m.auth.withSpec(spec.auth)
-	m.savedPath = ""
+	m.saved = savedRef{}
 	m.historyIdx = -1
 	return m.withInfo("curl command imported"), nil
 }
 
 func (m Model) spec() requestSpec {
 	s := requestSpec{
-		method:  m.method(),
-		url:     strings.TrimSpace(m.urlInput.Value()),
-		params:  m.params.pairs,
-		headers: m.headers.pairs,
-		auth:    m.auth.spec(),
-		bodyKV:  m.bodyMode == bodyModeKV,
+		method:   m.method(),
+		url:      strings.TrimSpace(m.urlInput.Value()),
+		params:   m.params.pairs,
+		headers:  m.headers.pairs,
+		auth:     m.auth.spec(),
+		bodyKV:   m.bodyMode == bodyModeKV,
+		captures: m.captures.pairs,
 	}
 	if hasBody(s.method) {
 		if s.bodyKV {
@@ -357,12 +365,12 @@ func (m Model) spec() requestSpec {
 
 // entry returns s for storing, without auth.
 func (s requestSpec) entry() config.HistoryEntry {
-	return config.HistoryEntry{URL: s.url, Method: s.method, Params: s.params, Headers: s.headers, Body: s.body}
+	return config.HistoryEntry{URL: s.url, Method: s.method, Params: s.params, Headers: s.headers, Body: s.body, Captures: s.captures}
 }
 
 func (m Model) send() (Model, tea.Cmd) {
 	m = m.commitEdits()
-	spec, vars := m.spec(), m.envs.VarMap()
+	spec, vars := m.spec(), m.vars()
 	req, err := spec.resolve(vars)
 	if err != nil {
 		return m.withError(err), nil
@@ -382,7 +390,8 @@ func (m Model) send() (Model, tea.Cmd) {
 	m.reqID++
 	m.loading = true
 	m.sent = req
-	entry := spec.entry()
+	m.sentEntry = spec.entry()
+	entry := m.sentEntry
 	entry.Sent = time.Now()
 	m.history = m.history.Add(entry, m.settings.HistorySize)
 	m.historyIdx = -1
@@ -396,8 +405,8 @@ func (m Model) send() (Model, tea.Cmd) {
 
 func viewRequest(m Model) string {
 	title := titleStyle.Render("Request")
-	if m.savedPath != "" {
-		title += subtitleStyle.Render("  " + truncate(m.savedPath, 40))
+	if m.saved.path != "" {
+		title += subtitleStyle.Render("  " + truncate(m.saved.path, 40))
 	}
 	if badge := m.envBadge(); badge != "" {
 		title += "  " + badge
@@ -411,7 +420,7 @@ func viewRequest(m Model) string {
 		badges[i] = methodBadge(method, i == m.methodIdx)
 	}
 	warning := gap
-	if missing := m.spec().missing(m.envs.VarMap()); len(missing) > 0 {
+	if missing := m.spec().missing(m.vars()); len(missing) > 0 {
 		warning = warnStyle.Render(truncate("Not set: "+strings.Join(missing, ", "), m.available()))
 	}
 	rows := []string{title, "", warning, strings.Join(badges, ""), gap, ""}
@@ -449,6 +458,7 @@ func viewRequest(m Model) string {
 			section(fieldBody, "Body", "JSON fields", m.bodyKV.summary(), func() []string { return []string{m.bodyKV.view()} })
 		}
 	}
+	section(fieldCaptures, "Capture", "set variables from the response", m.captures.summary(), func() []string { return []string{m.captures.view()} })
 	return m.frame(requestHints(m), rows...)
 }
 
@@ -478,6 +488,10 @@ func requestHints(m Model) []hint {
 		}
 	case fieldAuth:
 		hints = m.auth.hints()
+	case fieldCaptures:
+		if hints = m.captures.hints(); m.captures.editing {
+			return hints
+		}
 	case fieldBody:
 		if m.bodyMode == bodyModeRaw {
 			hints = []hint{{"ctrl+r", "JSON fields"}}

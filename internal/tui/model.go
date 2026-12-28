@@ -22,6 +22,7 @@ const (
 	saveView
 	historyView
 	responseView
+	pickView
 	collectionsView
 	webhookSetupView
 	webhookLiveView
@@ -38,6 +39,7 @@ const (
 	fieldHeaders
 	fieldAuth
 	fieldBody
+	fieldCaptures
 )
 
 var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
@@ -68,6 +70,8 @@ type Model struct {
 	history     config.History
 	envs        config.Environments
 	collections config.Collections
+	project     config.Project
+	sessionVars map[string]string // captured while no environment was active
 
 	// Request form
 	origin      view // where Esc leads to
@@ -84,11 +88,12 @@ type Model struct {
 	bodyShown   string              // ... to this
 	historyIdx  int                 // -1 = not browsing
 	draft       config.HistoryEntry // the form before browsing the history
-	savedPath   string              // path of the loaded saved request
+	captures    kvEditor
+	saved       savedRef // the loaded saved request
 
 	// Save prompt
 	saveInput     textinput.Model
-	saveOverwrite string // path confirmed to be overwritten
+	saveToProject bool
 
 	collCursor int
 
@@ -98,12 +103,14 @@ type Model struct {
 	listOrigin view // where Esc leads to from the history and environments
 
 	// Request in flight, or the last one sent
-	loading bool
-	reqID   int
-	cancel  context.CancelFunc
-	sent    httpclient.Request
+	loading   bool
+	reqID     int
+	cancel    context.CancelFunc
+	sent      httpclient.Request
+	sentEntry config.HistoryEntry
 
 	response responsePane
+	pick     pickState
 	hook     hookState
 
 	settingsCursor int
@@ -133,6 +140,7 @@ func New(state config.State, loadErr error, version string) Model {
 		history:      state.History,
 		envs:         state.Envs,
 		collections:  state.Collections,
+		project:      state.Project,
 		historyIdx:   -1,
 		urlInput:     newInput("https://api.example.com/users  (or paste curl ...)", 60),
 		params:       newKVEditor("PARAM", "VALUE", "param"),
@@ -140,6 +148,8 @@ func New(state config.State, loadErr error, version string) Model {
 		auth:         newAuthForm(),
 		bodyKV:       newKVEditor("KEY", "VALUE", "key"),
 		bodyInput:    body,
+		captures:     newKVEditor("VARIABLE", "FROM RESPONSE", "token"),
+		pick:         newPickState(),
 		saveInput:    newInput("collection/name", 50),
 		histFilter:   newInput("filter by method, URL or status", 50),
 		response:     newResponsePane(),

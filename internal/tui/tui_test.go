@@ -235,7 +235,7 @@ func TestCollections(t *testing.T) {
 		t.Fatalf("saved %+v, notice %q", saved, m.notice.text)
 	}
 	m = m.applyEntry(config.HistoryEntry{URL: "y.test"})
-	m.savedPath = ""
+	m.saved = savedRef{}
 	m = press(m, "ctrl+o", "users/list", "enter")
 	if m.collections.Requests[0].Request.URL != "x.test" || !m.notice.isErr {
 		t.Fatal("overwritten without confirmation")
@@ -244,8 +244,8 @@ func TestCollections(t *testing.T) {
 		t.Error("not overwritten after confirmation")
 	}
 	m.activeView = collectionsView
-	if m = press(m, "enter"); m.activeView != requestView || m.savedPath != "users/list" || m.auth.token.Value() != "" {
-		t.Errorf("view=%v path=%q token=%q", m.activeView, m.savedPath, m.auth.token.Value())
+	if m = press(m, "enter"); m.activeView != requestView || m.saved.path != "users/list" || m.auth.token.Value() != "" {
+		t.Errorf("view=%v path=%q token=%q", m.activeView, m.saved.path, m.auth.token.Value())
 	}
 	if m = press(m, "esc"); m.activeView != collectionsView {
 		t.Error("Esc does not lead back to the collections")
@@ -339,12 +339,15 @@ func TestScreensFit(t *testing.T) {
 		base.collections = base.collections.Put(config.SavedRequest{Collection: fmt.Sprint("c", i), Name: "n", Request: config.HistoryEntry{Method: "GET", URL: strings.Repeat("u", 200)}})
 	}
 
+	base.project = config.Project{Dir: strings.Repeat("d", 300), Found: true, Collections: base.collections}
+
 	screens := map[string]Model{"menu": base}
-	for f := fieldURL; f <= fieldBody; f++ {
+	for f := fieldURL; f <= fieldCaptures; f++ {
 		m := press(base, "enter", "f2")
 		m.urlInput.SetValue(strings.Repeat("ä", 300))
 		m.params, m.headers = m.params.withPairs(many), m.headers.withPairs(many)
 		m.bodyKV = m.bodyKV.withPairs(many)
+		m.captures = m.captures.withPairs(many)
 		m.auth = m.auth.withSpec(authSpec{kind: authBasic})
 		m, _ = m.focusField(f)
 		screens[fmt.Sprint("request", f)] = m
@@ -368,7 +371,11 @@ func TestScreensFit(t *testing.T) {
 
 	resp := press(base, "enter", "x.test/"+strings.Repeat("p", 200), "ctrl+s")
 	body := renderBody(strings.Repeat(strings.Repeat("w", 300)+"\n", 100), "text/plain")
-	screens["response"] = step(resp, responseMsg{id: resp.reqID, resp: httpclient.Response{StatusCode: 200, Status: "200 OK"}, body: body})
+	screens["response"] = step(resp, responseMsg{id: resp.reqID, resp: httpclient.Response{StatusCode: 200, Status: "200 OK", Headers: http.Header{"X-A": {"1"}}}, body: body})
+	screens["pick"] = press(screens["response"], "v")
+	pick := step(resp, responseMsg{id: resp.reqID, resp: httpclient.Response{StatusCode: 200, Body: `{"` + strings.Repeat("k", 200) + `":"` + strings.Repeat("v\n", 200) + `"}`}})
+	screens["pick list"] = press(pick, "v")
+	screens["pick name"] = press(pick, "v", "enter")
 	screens["error"] = step(resp, responseMsg{id: resp.reqID, err: errors.New(strings.Repeat("some error ", 20))})
 
 	hook := startWebhook(t)

@@ -231,7 +231,7 @@ func (m Model) replay(req webhook.Request) (Model, tea.Cmd) {
 		m = m.setRawBody(req.Body)
 	}
 	m.auth = m.auth.withSpec(authSpec{})
-	m.savedPath = ""
+	m.saved = savedRef{}
 	return m.openRequest(webhookLiveView)
 }
 

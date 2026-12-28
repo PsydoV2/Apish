@@ -87,3 +87,18 @@ func LoadEnvs() (Environments, error) {
 
 // EnvsWriter snapshots e and returns a function that saves it.
 func EnvsWriter(e Environments) func() error { return writer(envsFile, e) }
+
+// WithVar returns the environments with a variable of the active one set.
+func (e Environments) WithVar(key, value string) Environments {
+	if e.Active < 0 || e.Active >= len(e.Envs) {
+		return e
+	}
+	env := e.Envs[e.Active]
+	env.Vars = slices.Clone(env.Vars)
+	if i := slices.IndexFunc(env.Vars, func(v EnvVar) bool { return v.Key == key }); i >= 0 {
+		env.Vars[i].Value = value
+	} else {
+		env.Vars = append(env.Vars, EnvVar{Key: key, Value: value})
+	}
+	return e.Set(e.Active, env)
+}

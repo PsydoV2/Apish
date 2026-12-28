@@ -2,6 +2,26 @@
 
 The section of a version is used as the text of its GitHub release.
 
+## 0.3.0
+
+This release lets requests build on each other, and lets you share them with your team.
+
+### Capture values from responses
+
+- Press `v` in a response to pick a value, such as a token or an ID. It becomes a variable that any other request can use as `{{variable}}`.
+- The rule is kept with the request and runs again after each successful response. Log in once more, and the new token is in place.
+- Rules read JSON bodies (`data.items[0].id`) and headers (`header:Location`).
+
+### Requests in your repository
+
+- Save requests to `.apish` in your project, one readable JSON file each, and commit them like any other file.
+- apish finds them from any subdirectory of the repository and lists them above your personal ones.
+- Environments stay on your machine. If a request contains something that looks like a secret, apish warns before saving it to the project.
+
+### Fixed
+
+- Control characters in responses and saved requests can no longer disturb lists and tables.
+
 ## 0.2.0
 
 This release is about working on a request without interruptions, and about giving the interface more room.

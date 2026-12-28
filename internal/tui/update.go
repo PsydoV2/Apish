@@ -24,6 +24,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case projectMsg:
+		return m.handleProject(msg), nil
+
 	case responseMsg:
 		return m.handleResponse(msg)
 
@@ -48,6 +51,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return updateSave(m, msg)
 	case responseView:
 		return updateResponse(m, msg)
+	case pickView:
+		return updatePick(m, msg)
 	case historyView:
 		return updateHistory(m, msg)
 	case collectionsView:
@@ -78,15 +83,17 @@ func (m Model) layout() Model {
 		in.SetCursor(in.Position()) // recalculates the visible part
 	}
 	m.histFilter.Width = max(m.available()-6, 20)
+	m.pick.filter.Width = m.histFilter.Width
 
-	visible := max(min(m.height-21, 14), 3)
+	visible := max(min(m.height-22, 14), 3)
 	m.params = m.params.resize(form, visible)
 	m.headers = m.headers.resize(form, visible)
 	m.bodyKV = m.bodyKV.resize(form, visible)
+	m.captures = m.captures.resize(form, visible)
 	m.envVars = m.envVars.resize(min(m.available(), 120), visible)
 
 	m.bodyInput.SetWidth(form)
-	m.bodyInput.SetHeight(max(min(m.height-28, 40), 5))
+	m.bodyInput.SetHeight(max(min(m.height-30, 40), 5))
 	m.response = m.response.resize(m)
 	m.hook = m.hook.resize(m)
 	return m
@@ -115,6 +122,8 @@ func (m Model) View() string {
 	switch m.activeView {
 	case requestView, saveView, responseView:
 		return viewWorkspace(m)
+	case pickView:
+		return viewPick(m)
 	case historyView:
 		return viewHistory(m)
 	case collectionsView:
