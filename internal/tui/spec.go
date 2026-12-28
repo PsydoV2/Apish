@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/PsydoV2/Apish/internal/httpclient"
@@ -30,7 +31,7 @@ type authSpec struct {
 	secret string // token, password or key
 }
 
-var unresolvedVar = regexp.MustCompile(`\{\{[^{}]+\}\}`)
+var unresolvedVar = regexp.MustCompile(`\{\{\s*[\w.-]+\s*\}\}`)
 
 // resolve substitutes the variables and builds the request to send.
 func (s requestSpec) resolve(vars map[string]string) (httpclient.Request, error) {
@@ -65,6 +66,21 @@ func (s requestSpec) resolve(vars map[string]string) (httpclient.Request, error)
 		headers.Set("Content-Type", "application/json")
 	}
 	return httpclient.Request{Method: s.method, URL: target, Headers: headers, Body: body}, nil
+}
+
+// missing lists the {{variables}} used by the request that have no value.
+func (s requestSpec) missing(vars map[string]string) []string {
+	texts := []string{s.url, s.auth.name, s.auth.secret, s.body}
+	for _, p := range slices.Concat(s.params, s.headers) {
+		texts = append(texts, p.Key, p.Value)
+	}
+	var names []string
+	for _, name := range unresolvedVar.FindAllString(strings.Join(texts, "\n"), -1) {
+		if _, ok := vars[strings.TrimSpace(name[2:len(name)-2])]; !ok && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // header returns the header that carries the authentication, if any.

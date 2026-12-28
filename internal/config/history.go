@@ -1,8 +1,8 @@
 package config
 
 import (
-	"reflect"
 	"slices"
+	"time"
 )
 
 const historyFile = "history.json"
@@ -21,6 +21,17 @@ type HistoryEntry struct {
 	Params  []KV   `json:"params,omitempty"`
 	Headers []KV   `json:"headers,omitempty"`
 	Body    string `json:"body,omitempty"`
+
+	// Only set in the history, not in collections.
+	Sent     time.Time     `json:"sent,omitzero"`
+	Status   int           `json:"status,omitempty"` // 0 = no response
+	Duration time.Duration `json:"duration,omitempty"`
+}
+
+// SameRequest reports whether both entries describe the same request.
+func (e HistoryEntry) SameRequest(o HistoryEntry) bool {
+	return e.URL == o.URL && e.Method == o.Method && e.Body == o.Body &&
+		slices.Equal(e.Params, o.Params) && slices.Equal(e.Headers, o.Headers)
 }
 
 // History is the list of sent requests, oldest first.
@@ -29,14 +40,25 @@ type History struct {
 }
 
 // Add returns the history with entry appended, limited to the newest limit
-// entries. An entry equal to the last one is skipped.
+// entries. It replaces the last entry if that is the same request.
 func (h History) Add(entry HistoryEntry, limit int) History {
 	entries := slices.Clone(h.Entries)
-	if n := len(entries); n == 0 || !reflect.DeepEqual(entries[n-1], entry) {
+	if n := len(entries); n > 0 && entries[n-1].SameRequest(entry) {
+		entries[n-1] = entry
+	} else {
 		entries = append(entries, entry)
 	}
 	if limit > 0 && len(entries) > limit {
 		entries = entries[len(entries)-limit:]
+	}
+	return History{Entries: entries}
+}
+
+// WithResult returns the history with the response noted in the newest entry.
+func (h History) WithResult(status int, d time.Duration) History {
+	entries := slices.Clone(h.Entries)
+	if n := len(entries); n > 0 {
+		entries[n-1].Status, entries[n-1].Duration = status, d
 	}
 	return History{Entries: entries}
 }

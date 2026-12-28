@@ -52,7 +52,7 @@ func (h hookState) resize(m Model) hookState {
 	}
 	m.hook.vp.Height = 1
 	h.vp.Width = m.available()
-	h.vp.Height = max(m.height-lipgloss.Height(viewWebhookLive(m))+1, 3)
+	h.vp.Height = max(m.height-m.naturalHeight(viewWebhookLive)+1, 3)
 	h.vp.SetYOffset(h.vp.YOffset)
 	return h
 }
@@ -254,7 +254,9 @@ func viewWebhookSetup(m Model) string {
 		subtitleStyle.Render(scope),
 		"",
 		labelStyle.Width(14).Render("Port")+h.portInput.View(),
+		"",
 		labelStyle.Width(14).Render("Replay to")+h.targetInput.View(),
+		"",
 		status,
 	)
 }

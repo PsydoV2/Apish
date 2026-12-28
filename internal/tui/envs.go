@@ -9,6 +9,14 @@ import (
 	"github.com/PsydoV2/Apish/internal/config"
 )
 
+// openEnvs shows the environments with the active one selected.
+func (m Model) openEnvs(origin view) Model {
+	m.activeView = envListView
+	m.listOrigin = origin
+	m.envCursor = max(m.envs.Active, 0)
+	return m
+}
+
 func updateEnvList(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	key, ok := msg.(tea.KeyMsg)
 	if !ok {
@@ -17,7 +25,7 @@ func updateEnvList(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	n := len(m.envs.Envs)
 	switch key.String() {
 	case "esc", "q":
-		m.activeView = menuView
+		return m.leaveList()
 	case "up", "k":
 		m.envCursor = max(m.envCursor-1, 0)
 	case "down", "j":
@@ -31,7 +39,13 @@ func updateEnvList(m Model, msg tea.Msg) (Model, tea.Cmd) {
 		} else {
 			m.envs.Active = m.envCursor
 		}
-		return m, saveCmd(config.EnvsWriter(m.envs))
+		cmd := saveCmd(config.EnvsWriter(m.envs))
+		if m.listOrigin == requestView {
+			var focus tea.Cmd
+			m, focus = m.leaveList()
+			return m, tea.Batch(cmd, focus)
+		}
+		return m, cmd
 	case "e":
 		if n > 0 {
 			return m.editEnv(m.envCursor, m.envs.Envs[m.envCursor])
@@ -42,8 +56,9 @@ func updateEnvList(m Model, msg tea.Msg) (Model, tea.Cmd) {
 		if n == 0 {
 			return m, nil
 		}
-		var confirmed bool
-		if m, confirmed = m.confirmDelete(m.envs.Envs[m.envCursor].Name); !confirmed {
+		name := m.envs.Envs[m.envCursor].Name
+		var ok bool
+		if m, ok = m.ask("delete "+name, "press d again to delete "+name); !ok {
 			return m, nil
 		}
 		m.envs = m.envs.Delete(m.envCursor)

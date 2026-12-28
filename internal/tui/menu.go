@@ -8,6 +8,7 @@ import (
 
 const (
 	menuRequest = iota
+	menuHistory
 	menuCollections
 	menuWebhook
 	menuEnvs
@@ -30,13 +31,15 @@ func updateMenu(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	case "enter":
 		switch m.menuCursor {
 		case menuRequest:
-			return m.newRequest()
+			return m.openRequest(menuView)
+		case menuHistory:
+			return m.openHistory(menuView)
 		case menuCollections:
 			m.activeView = collectionsView
 		case menuWebhook:
 			return m.openWebhook()
 		case menuEnvs:
-			m.activeView = envListView
+			return m.openEnvs(menuView), nil
 		case menuSettings:
 			m.activeView = settingsView
 		}
@@ -45,21 +48,39 @@ func updateMenu(m Model, msg tea.Msg) (Model, tea.Cmd) {
 }
 
 func viewMenu(m Model) string {
-	labels := [menuItems]string{"Send API Request", "Collections", "Webhook Catcher", "Environments", "Settings"}
-	if n := len(m.collections.Requests); n > 0 {
-		labels[menuCollections] += fmt.Sprintf("  (%d)", n)
+	entry := m.spec().entry()
+	request := "Build and send a request"
+	if !isEmpty(entry) {
+		request = "Continue with " + entry.Method + " " + entry.URL
 	}
-	rows := []string{appHeader() + subtitleStyle.Render("  "+m.version), "", m.envBadge(), ""}
-	for i, label := range labels {
-		row := "   " + normalItemStyle.Render(label)
+	hook := "Capture and replay incoming requests"
+	if m.hook.srv != nil {
+		hook = fmt.Sprintf("● running on :%d, %d captured", m.hook.port, len(m.hook.requests))
+	}
+	env := "Variables for hosts, tokens and the like"
+	if name := m.envs.ActiveName(); name != "" {
+		env = "Active: " + name
+	}
+	items := [menuItems][2]string{
+		menuRequest:     {"API Request", request},
+		menuHistory:     {"History", fmt.Sprintf("%d sent requests", len(m.history.Entries))},
+		menuCollections: {"Collections", fmt.Sprintf("%d saved requests", len(m.collections.Requests))},
+		menuWebhook:     {"Webhook Catcher", hook},
+		menuEnvs:        {"Environments", env},
+		menuSettings:    {"Settings", "Timeout, history size, theme, network access"},
+	}
+
+	rows := []string{appHeader() + subtitleStyle.Render("  "+m.version), "", ""}
+	for i, item := range items {
+		mark, label := "    ", normalItemStyle.Render(item[0])
 		if i == m.menuCursor {
-			row = cursorStyle.Render("▸") + "  " + selectedItemStyle.Render(label)
+			mark, label = "  "+cursorStyle.Render("▸ "), selectedItemStyle.Render(item[0])
 		}
+		desc := subtitleStyle
 		if i == menuWebhook && m.hook.srv != nil {
-			row += successStyle.Render(fmt.Sprintf("  ● running on :%d, %d captured", m.hook.port, len(m.hook.requests)))
+			desc = successStyle
 		}
-		rows = append(rows, row)
+		rows = append(rows, mark+label, "    "+desc.Render(truncate(item[1], m.available()-4)), gap)
 	}
-	rows = append(rows, "")
 	return m.frame([]hint{{"j/k", "navigate"}, {"Enter", "select"}, {"q", "quit"}}, rows...)
 }

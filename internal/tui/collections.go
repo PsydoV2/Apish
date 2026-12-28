@@ -26,8 +26,7 @@ func updateSave(m Model, msg tea.Msg) (Model, tea.Cmd) {
 		switch key.String() {
 		case "esc":
 			m.saveInput.Blur()
-			m.activeView = requestView
-			return m, nil
+			return m.showRequest()
 		case "enter":
 			return m.saveRequest()
 		}
@@ -54,12 +53,12 @@ func (m Model) saveRequest() (Model, tea.Cmd) {
 	m.collections = m.collections.Put(saved)
 	m.savedPath = path
 	m.saveInput.Blur()
-	m.activeView = requestView
+	m, focus := m.showRequest()
 	m = m.withInfo("saved as " + path)
 	if dropped {
 		m = m.withInfo("saved without the secret, use a {{variable}} to keep it")
 	}
-	return m, saveCmd(config.CollectionsWriter(m.collections))
+	return m, tea.Batch(focus, saveCmd(config.CollectionsWriter(m.collections)))
 }
 
 func viewSave(m Model) string {
@@ -99,8 +98,9 @@ func updateCollections(m Model, msg tea.Msg) (Model, tea.Cmd) {
 		if n == 0 {
 			return m, nil
 		}
-		var confirmed bool
-		if m, confirmed = m.confirmDelete(m.collections.Requests[m.collCursor].Path()); !confirmed {
+		name := m.collections.Requests[m.collCursor].Path()
+		var ok bool
+		if m, ok = m.ask("delete "+name, "press d again to delete "+name); !ok {
 			return m, nil
 		}
 		m.collections = m.collections.Delete(m.collCursor)

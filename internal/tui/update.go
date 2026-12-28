@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // Update implements tea.Model.
@@ -36,9 +38,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		m.notice = notice{}
-		if msg.String() != "d" {
-			m.deleting = false
-		}
+		m.confirmed, m.confirm = m.confirm, ""
 	}
 
 	switch m.activeView {
@@ -48,6 +48,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		return updateSave(m, msg)
 	case responseView:
 		return updateResponse(m, msg)
+	case historyView:
+		return updateHistory(m, msg)
 	case collectionsView:
 		return updateCollections(m, msg)
 	case webhookSetupView:
@@ -70,26 +72,39 @@ func (m Model) layout() Model {
 	if m.width == 0 {
 		return m
 	}
-	m.urlInput.Width = max(min(m.available()-10, 100), 20)
-	m.urlInput.SetCursor(m.urlInput.Position()) // recalculates the visible part
+	form := m.pane(true).available()
+	for _, in := range []*textinput.Model{&m.urlInput, &m.saveInput, &m.auth.token} {
+		in.Width = max(form-24, 20)
+		in.SetCursor(in.Position()) // recalculates the visible part
+	}
+	m.histFilter.Width = max(m.available()-6, 20)
 
-	kvRows := kvVisible
-	if m.compact() {
-		kvRows = max(min(m.height-20, kvVisible), 3)
-	}
-	for _, e := range []*kvEditor{&m.params, &m.headers, &m.bodyKV, &m.envVars} {
-		e.visible = kvRows
-	}
+	visible := max(min(m.height-21, 14), 3)
+	m.params = m.params.resize(form, visible)
+	m.headers = m.headers.resize(form, visible)
+	m.bodyKV = m.bodyKV.resize(form, visible)
+	m.envVars = m.envVars.resize(min(m.available(), 120), visible)
 
-	m.bodyInput.SetWidth(max(min(m.available()-6, 110), 20))
-	bodyHeight := m.height - 34
-	if m.compact() {
-		bodyHeight = m.height - 20
-	}
-	m.bodyInput.SetHeight(max(min(bodyHeight, 20), 4))
+	m.bodyInput.SetWidth(form)
+	m.bodyInput.SetHeight(max(min(m.height-28, 40), 5))
 	m.response = m.response.resize(m)
 	m.hook = m.hook.resize(m)
 	return m
+}
+
+// viewWorkspace shows request and response, side by side if there is room.
+func viewWorkspace(m Model) string {
+	left := viewRequest
+	if m.activeView == saveView {
+		left = viewSave
+	}
+	switch {
+	case m.split():
+		return lipgloss.JoinHorizontal(lipgloss.Top, left(m.pane(true)), viewResponse(m.pane(false)))
+	case m.activeView == responseView:
+		return viewResponse(m)
+	}
+	return left(m)
 }
 
 // View implements tea.Model.
@@ -98,12 +113,10 @@ func (m Model) View() string {
 		return "Loading..."
 	}
 	switch m.activeView {
-	case requestView:
-		return viewRequest(m)
-	case saveView:
-		return viewSave(m)
-	case responseView:
-		return viewResponse(m)
+	case requestView, saveView, responseView:
+		return viewWorkspace(m)
+	case historyView:
+		return viewHistory(m)
 	case collectionsView:
 		return viewCollections(m)
 	case webhookSetupView:

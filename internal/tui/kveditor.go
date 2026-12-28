@@ -9,14 +9,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// kvVisible is the largest number of rows a kvEditor shows at once.
-const kvVisible = 8
-
 // kvEditor edits a list of key-value pairs. It is used for query params, headers,
 // the JSON body and environment variables. All methods return a modified copy.
 type kvEditor struct {
 	keyLabel, valLabel string
 	visible            int // rows shown at once
+	width              int
 
 	pairs   []kvPair
 	cursor  int
@@ -30,7 +28,8 @@ type kvEditor struct {
 
 func newKVEditor(keyLabel, valLabel, keyHint string) kvEditor {
 	return kvEditor{
-		visible:  kvVisible,
+		visible:  8,
+		width:    60,
 		keyLabel: keyLabel,
 		valLabel: valLabel,
 		keyIn:    newInput(keyHint, 22),
@@ -189,27 +188,42 @@ func (e kvEditor) summary() string {
 	return truncate(strings.Join(keys, ", "), 40)
 }
 
+// resize fits the editor into the given width.
+func (e kvEditor) resize(width, visible int) kvEditor {
+	e.width, e.visible = max(width-6, 40), visible
+	keyWidth := e.keyColumn()
+	e.keyIn.Width = keyWidth - 5
+	e.valIn.Width = e.width - keyWidth - 3
+	// The inputs only recalculate their visible part when the cursor is set.
+	e.keyIn.SetCursor(e.keyIn.Position())
+	e.valIn.SetCursor(e.valIn.Position())
+	return e
+}
+
+func (e kvEditor) keyColumn() int { return min(e.width*2/5, 40) }
+
 func (e kvEditor) view() string {
 	const indent = "      "
 	if len(e.pairs) == 0 {
 		return subtitleStyle.Render(indent + "(empty — press  n  to add)")
 	}
+	keyWidth := e.keyColumn()
 	lines := []string{
-		indent + labelStyle.Width(26).Render(e.keyLabel) + labelStyle.Render(e.valLabel),
-		indent + subtitleStyle.Render(strings.Repeat("─", 50)),
+		indent + labelStyle.Width(keyWidth).Render(e.keyLabel) + labelStyle.Render(e.valLabel),
+		indent + divider(e.width),
 	}
 	start, end := window(e.cursor, len(e.pairs), e.visible)
 	for i := start; i < end; i++ {
 		p := e.pairs[i]
 		if i == e.cursor && e.editing {
-			lines = append(lines, indent+lipgloss.JoinHorizontal(lipgloss.Top, e.keyIn.View(), "  ", e.valIn.View()))
+			lines = append(lines, indent+lipgloss.NewStyle().Width(keyWidth).Render(e.keyIn.View())+e.valIn.View())
 			continue
 		}
 		mark, style := indent, normalItemStyle
 		if i == e.cursor {
 			mark, style = "    "+cursorStyle.Render("> "), selectedItemStyle
 		}
-		lines = append(lines, mark+style.Width(26).Render(truncate(p.Key, 24))+style.Render(truncate(p.Value, 34)))
+		lines = append(lines, mark+style.Width(keyWidth).Render(truncate(p.Key, keyWidth-2))+style.Render(truncate(p.Value, e.width-keyWidth)))
 	}
 	if len(e.pairs) > e.visible {
 		lines = append(lines, indent+position(e.cursor, len(e.pairs)))

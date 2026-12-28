@@ -2,10 +2,10 @@ package tui
 
 import (
 	"regexp"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/PsydoV2/Apish/internal/config"
 )
@@ -205,31 +205,37 @@ func (a authForm) hints() []hint {
 }
 
 func (a authForm) rows() []string {
-	const pad = "      "
+	const pad = "     "
 	badges := make([]string, len(authLabels))
 	for i, label := range authLabels {
-		style := authBadgeStyle
+		style := idleBadgeStyle
 		if authKind(i) == a.kind {
 			style = authActiveBadgeStyle
 		}
-		badges[i] = style.Render(label)
+		badges[i] = style.Render(label) + " "
 	}
-	rows := []string{lipgloss.NewStyle().PaddingLeft(len(pad)).Render(lipgloss.JoinHorizontal(lipgloss.Top, badges...)), ""}
+	mark := pad
+	if a.focused < 0 {
+		mark = cursorStyle.Render("   > ")
+	}
+	rows := []string{mark + strings.Join(badges, ""), ""}
 
 	field := func(label string, in textinput.Model) {
-		rows = append(rows, pad+labelStyle.Width(14).Render(label)+in.View())
+		rows = append(rows, pad+" "+labelStyle.Width(14).Render(label)+in.View())
 	}
 	switch a.kind {
 	case authBearer:
 		field("Token", a.token)
 	case authBasic:
 		field("Username", a.user)
+		rows = append(rows, "")
 		field("Password", a.pass)
 	case authAPIKey:
 		field("Header name", a.keyName)
+		rows = append(rows, "")
 		field("Value", a.keyVal)
 	default:
-		rows = append(rows, pad+subtitleStyle.Render("No authentication"))
+		rows = append(rows, pad+" "+subtitleStyle.Render("No authentication"))
 	}
 	return rows
 }

@@ -95,7 +95,7 @@ func viewSettings(m Model) string {
 			mark, style = cursorStyle.Render("> "), selectedItemStyle
 			value = "‹ " + value + " ›"
 		}
-		rows = append(rows, mark+labelStyle.Width(26).Render(s.label)+style.Render(value))
+		rows = append(rows, mark+labelStyle.Width(26).Render(s.label)+style.Render(value), "")
 	}
 	rows = append(rows, "")
 	return m.frame([]hint{{"j/k", "navigate"}, {"←/→", "change"}, {"Esc", "back"}}, rows...)

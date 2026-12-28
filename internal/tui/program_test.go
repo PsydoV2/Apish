@@ -62,9 +62,9 @@ func TestProgram(t *testing.T) {
 		}
 	}
 
-	send("j", "j", "enter", "enter")
+	send("j", "j", "j", "enter", "enter")
 	wait("server", func(m Model) bool { return m.hook.srv != nil })
-	send("esc", "k", "k", "enter")
+	send("esc", "k", "k", "k", "enter")
 	send(fmt.Sprintf("localhost:%d/hook", port), "enter")
 	var status, captured int
 	wait("response and capture", func(m Model) bool {
@@ -74,7 +74,7 @@ func TestProgram(t *testing.T) {
 	if status != 200 || captured != 1 {
 		t.Errorf("status=%d captured=%d", status, captured)
 	}
-	send("esc", "j", "j", "enter", "s")
+	send("q", "j", "j", "j", "enter", "s")
 	wait("stop", func(m Model) bool { return m.hook.srv == nil })
 	p.Quit()
 	if err := <-done; err != nil {

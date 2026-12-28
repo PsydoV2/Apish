@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -34,7 +35,7 @@ func step(m Model, msg tea.Msg) Model {
 var keyTypes = map[string]tea.KeyType{
 	"enter": tea.KeyEnter, "esc": tea.KeyEsc, "tab": tea.KeyTab, "shift+tab": tea.KeyShiftTab,
 	"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
-	"ctrl+s": tea.KeyCtrlS, "ctrl+o": tea.KeyCtrlO, "ctrl+r": tea.KeyCtrlR,
+	"ctrl+s": tea.KeyCtrlS, "ctrl+o": tea.KeyCtrlO, "ctrl+n": tea.KeyCtrlN, "ctrl+e": tea.KeyCtrlE, "ctrl+f": tea.KeyCtrlF, "ctrl+g": tea.KeyCtrlG, "ctrl+r": tea.KeyCtrlR,
 	"f1": tea.KeyF1, "f2": tea.KeyF2, "f5": tea.KeyF5,
 }
 
@@ -129,8 +130,8 @@ func TestHistoryRestoresTemplate(t *testing.T) {
 	if m.urlInput.Value() != "{{host}}/a" {
 		t.Errorf("edit: URL = %q", m.urlInput.Value())
 	}
-	m = press(m, "esc", "enter", "up")
-	if got := m.spec().entry(); fmt.Sprint(got) != fmt.Sprint(entry) {
+	m = press(m, "ctrl+n", "up")
+	if got := m.spec().entry(); !got.SameRequest(entry) {
 		t.Errorf("restored %+v, want %+v", got, entry)
 	}
 	if m = press(m, "down"); m.urlInput.Value() != "" || len(m.params.pairs)+len(m.headers.pairs)+len(m.bodyKV.pairs) != 0 {
@@ -208,7 +209,7 @@ func TestCurlImport(t *testing.T) {
 func TestDeleteNeedsConfirmation(t *testing.T) {
 	m := newTestModel(t)
 	m.envs = config.Environments{Active: 1, Envs: []config.Environment{{Name: "a"}, {Name: "staging"}, {Name: "prod"}}}
-	m = press(m, "j", "j", "j", "enter", "d", "j", "k", "d")
+	m = press(m, "j", "j", "j", "j", "enter", "k", "d", "j", "k", "d")
 	if len(m.envs.Envs) != 3 {
 		t.Fatal("deleted without confirmation")
 	}
@@ -221,7 +222,7 @@ func TestDeleteNeedsConfirmation(t *testing.T) {
 }
 
 func TestEnvEdit(t *testing.T) {
-	m := press(newTestModel(t), "j", "j", "j", "enter", "n", "tab", "n", "host", "tab", "x.test", "ctrl+s")
+	m := press(newTestModel(t), "j", "j", "j", "j", "enter", "n", "tab", "n", "host", "tab", "x.test", "ctrl+s")
 	if len(m.envs.Envs) != 1 || m.envs.Envs[0].Name != "new-env" || m.envs.Envs[0].Vars[0] != (config.EnvVar{Key: "host", Value: "x.test"}) {
 		t.Errorf("envs = %+v", m.envs)
 	}
@@ -258,7 +259,7 @@ func startWebhook(t *testing.T) Model {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
-	m := press(newTestModel(t), "j", "j", "enter", "enter")
+	m := press(newTestModel(t), "j", "j", "j", "enter", "enter")
 	if !m.hook.starting {
 		t.Fatal("not starting")
 	}
@@ -266,7 +267,7 @@ func startWebhook(t *testing.T) Model {
 }
 
 func TestWebhookErrorIsShown(t *testing.T) {
-	m := press(newTestModel(t), "j", "j", "enter", "enter")
+	m := press(newTestModel(t), "j", "j", "j", "enter", "enter")
 	m = step(m, webhookStartedMsg{err: errors.New("port in use")})
 	if m.activeView != webhookSetupView || !strings.Contains(m.View(), "port in use") {
 		t.Errorf("view=%v", m.activeView)
@@ -324,7 +325,7 @@ func TestSettings(t *testing.T) {
 	}
 }
 
-// Every screen has to fit, otherwise the terminal cuts off its top.
+// Every screen has to fill the window exactly. If one is higher, the terminal cuts off its top.
 func TestScreensFit(t *testing.T) {
 	var many []kvPair
 	for i := range 30 {
@@ -360,6 +361,10 @@ func TestScreensFit(t *testing.T) {
 	envEdit, _ := base.editEnv(0, base.envs.Envs[0])
 	envEdit.envVars = envEdit.envVars.withPairs(many)
 	screens["env edit"] = press(envEdit, "tab")
+	for i := range 60 {
+		base.history = base.history.Add(config.HistoryEntry{Method: "OPTIONS", URL: fmt.Sprint(i, strings.Repeat("u", 200)), Status: 200, Sent: time.Now().Add(-48 * time.Hour)}, 100)
+	}
+	screens["history"] = press(base, "j", "enter")
 
 	resp := press(base, "enter", "x.test/"+strings.Repeat("p", 200), "ctrl+s")
 	body := renderBody(strings.Repeat(strings.Repeat("w", 300)+"\n", 100), "text/plain")
@@ -374,9 +379,9 @@ func TestScreensFit(t *testing.T) {
 	screens["webhook detail"] = press(hook, "enter")
 
 	for name, m := range screens {
-		for _, size := range [][2]int{{80, 24}, {80, 41}, {100, 45}, {100, 46}, {120, 50}, {200, 60}} {
+		for _, size := range [][2]int{{80, 24}, {80, 41}, {100, 29}, {100, 30}, {100, 45}, {120, 50}, {139, 40}, {140, 24}, {200, 60}} {
 			out := step(m, tea.WindowSizeMsg{Width: size[0], Height: size[1]}).View()
-			if w, h := lipgloss.Width(out), lipgloss.Height(out); w > size[0] || h > size[1] {
+			if w, h := lipgloss.Width(out), lipgloss.Height(out); w != size[0] || h != size[1] {
 				t.Errorf("%s at %dx%d: rendered %dx%d", name, size[0], size[1], w, h)
 			}
 		}
@@ -393,9 +398,109 @@ func TestUnknownVariableInURL(t *testing.T) {
 func TestCollapsedSectionsAreSingleLines(t *testing.T) {
 	m := press(newTestModel(t), "enter", "f2", "tab")
 	m.historyIdx = 0
-	for _, want := range []string{"URL        (empty)", "Body       (none)"} {
+	for _, want := range []string{"URL         (empty)", "Body        (none)"} {
 		if !strings.Contains(m.View(), want) {
 			t.Errorf("%q not found in\n%s", want, m.View())
 		}
+	}
+}
+
+func TestDraftIsKept(t *testing.T) {
+	m := press(newTestModel(t), "enter", "x.test/draft", "tab", "n", "p", "tab", "1", "enter", "esc", "esc")
+	if m.activeView != menuView || !strings.Contains(m.View(), "Continue with GET x.test/draft") {
+		t.Fatalf("menu:\n%s", m.View())
+	}
+	if m = press(m, "enter"); m.urlInput.Value() != "x.test/draft" || len(m.params.pairs) != 1 {
+		t.Error("draft was lost")
+	}
+	if m = press(m, "ctrl+n"); m.urlInput.Value() == "" {
+		t.Error("discarded without confirmation")
+	}
+	if m = press(m, "ctrl+n"); m.urlInput.Value() != "" {
+		t.Error("not discarded after confirmation")
+	}
+	m = press(m, "sent.test", "ctrl+s", "esc", "ctrl+n", "draft", "up")
+	if m.urlInput.Value() != "sent.test" {
+		t.Errorf("history: %q", m.urlInput.Value())
+	}
+	if m = press(m, "down"); m.urlInput.Value() != "draft" {
+		t.Errorf("draft after history: %q", m.urlInput.Value())
+	}
+}
+
+func TestSwitchEnvironmentInRequest(t *testing.T) {
+	m := newTestModel(t)
+	m.envs = config.Environments{Active: 0, Envs: []config.Environment{{Name: "staging"}, {Name: "prod"}}}
+	m = press(m, "enter", "x.test", "tab", "ctrl+e", "j", "enter")
+	if m.activeView != requestView || m.envs.ActiveName() != "prod" || m.urlInput.Value() != "x.test" || m.activeField != fieldParams {
+		t.Errorf("view=%v env=%q url=%q field=%v", m.activeView, m.envs.ActiveName(), m.urlInput.Value(), m.activeField)
+	}
+	if m = press(m, "ctrl+e", "esc"); m.activeView != requestView {
+		t.Error("Esc does not lead back to the request")
+	}
+}
+
+func TestMissingVariables(t *testing.T) {
+	m := press(newTestModel(t), "enter", "x.test", "tab", "tab", "tab", "2", "{{token}}")
+	if !strings.Contains(m.View(), "Not set: {{token}}") {
+		t.Error("no warning in the form")
+	}
+	if m = press(m, "ctrl+s"); m.loading || !strings.Contains(m.notice.text, "{{token}} is not set") {
+		t.Errorf("sent without confirmation, notice %q", m.notice.text)
+	}
+	if m = press(m, "ctrl+s"); !m.loading || m.sent.Headers.Get("Authorization") != "Bearer {{token}}" {
+		t.Error("not sent after confirmation")
+	}
+}
+
+func TestResendAndReturn(t *testing.T) {
+	m := press(newTestModel(t), "enter", "x.test", "ctrl+g")
+	if m.activeView != requestView || m.notice.text == "" {
+		t.Error("ctrl+g without a response")
+	}
+	m = press(m, "ctrl+s")
+	m = step(m, responseMsg{id: m.reqID, resp: httpclient.Response{StatusCode: 201, Duration: time.Second}})
+	if e := m.history.Entries[0]; e.Status != 201 || e.Duration != time.Second || e.Sent.IsZero() {
+		t.Errorf("history entry = %+v", e)
+	}
+	first := m.reqID
+	if m = press(m, "r"); !m.loading || m.reqID == first || len(m.history.Entries) != 1 {
+		t.Error("r did not send again")
+	}
+	m = press(m, "esc", "ctrl+g") // cancel, then look at the old response
+	if m.activeView != responseView || m.response.resp.StatusCode != 201 {
+		t.Error("old response is gone")
+	}
+	if m = press(m, "esc"); m.activeView != requestView || m.urlInput.Value() != "x.test" {
+		t.Error("Esc does not lead back to the request")
+	}
+}
+
+func TestHistoryList(t *testing.T) {
+	m := newTestModel(t)
+	for i, method := range []string{"GET", "POST", "GET"} {
+		m.history = m.history.Add(config.HistoryEntry{Method: method, URL: fmt.Sprint("x.test/", i), Status: 200 + i}, 10)
+	}
+	m = press(m, "enter", "ctrl+f", "get X.TEST")
+	if got := fmt.Sprint(m.historyMatches()); got != "[2 0]" {
+		t.Errorf("matches = %s", got)
+	}
+	if m = press(m, "down", "enter"); m.activeView != requestView || m.urlInput.Value() != "x.test/0" {
+		t.Errorf("view=%v url=%q", m.activeView, m.urlInput.Value())
+	}
+	if m = press(m, "ctrl+f", "nothing", "enter", "esc"); m.activeView != requestView {
+		t.Error("Esc does not lead back to the request")
+	}
+}
+
+func TestSplitView(t *testing.T) {
+	m := step(press(newTestModel(t), "enter", "x.test"), tea.WindowSizeMsg{Width: 160, Height: 40})
+	if v := m.View(); !strings.Contains(v, "Request") || !strings.Contains(v, "Nothing sent yet") {
+		t.Errorf("got\n%s", v)
+	}
+	m = press(m, "ctrl+s")
+	m = step(m, responseMsg{id: m.reqID, resp: httpclient.Response{StatusCode: 200, Status: "200 OK"}, body: renderBody("hello", "text/plain")})
+	if v := m.View(); !strings.Contains(v, "x.test") || !strings.Contains(v, "hello") || !strings.Contains(v, "200 OK") {
+		t.Errorf("got\n%s", v)
 	}
 }

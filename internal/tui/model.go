@@ -20,6 +20,7 @@ const (
 	menuView view = iota
 	requestView
 	saveView
+	historyView
 	responseView
 	collectionsView
 	webhookSetupView
@@ -52,7 +53,13 @@ type Model struct {
 	width      int
 	height     int
 	notice     notice
-	deleting   bool // the next "d" deletes, any other key cancels
+	confirm    string // action that the next key press has to repeat
+	confirmed  string // the same, for the key being handled
+
+	// Only set while rendering, see layout.go
+	inSplit   bool
+	unfocused bool
+	natural   bool
 
 	menuCursor int
 
@@ -73,16 +80,22 @@ type Model struct {
 	bodyMode    bodyMode
 	bodyKV      kvEditor
 	bodyInput   textarea.Model
-	bodySource  string // exact text put into bodyInput, which normalizes it ...
-	bodyShown   string // ... to this
-	historyIdx  int    // -1 = not browsing
-	savedPath   string // path of the loaded saved request
+	bodySource  string              // exact text put into bodyInput, which normalizes it ...
+	bodyShown   string              // ... to this
+	historyIdx  int                 // -1 = not browsing
+	draft       config.HistoryEntry // the form before browsing the history
+	savedPath   string              // path of the loaded saved request
 
 	// Save prompt
 	saveInput     textinput.Model
 	saveOverwrite string // path confirmed to be overwritten
 
 	collCursor int
+
+	// History list
+	histFilter textinput.Model
+	histCursor int
+	listOrigin view // where Esc leads to from the history and environments
 
 	// Request in flight, or the last one sent
 	loading bool
@@ -128,6 +141,7 @@ func New(state config.State, loadErr error, version string) Model {
 		bodyKV:       newKVEditor("KEY", "VALUE", "key"),
 		bodyInput:    body,
 		saveInput:    newInput("collection/name", 50),
+		histFilter:   newInput("filter by method, URL or status", 50),
 		response:     newResponsePane(),
 		hook:         newHookState(),
 		envNameInput: newInput("environment-name", 40),
@@ -152,13 +166,13 @@ func (m Model) withInfo(text string) Model {
 	return m
 }
 
-// confirmDelete asks to press the key again; ok is true on the second press.
-func (m Model) confirmDelete(name string) (_ Model, ok bool) {
-	if m.deleting {
-		m.deleting = false
+// ask requires pressing the same key twice for an action. ok is true if this is
+// the second time in a row; otherwise the question is shown.
+func (m Model) ask(action, question string) (_ Model, ok bool) {
+	if m.confirmed == action {
 		return m, true
 	}
-	m.deleting = true
-	m.notice = notice{text: "press d again to delete " + name, isErr: true}
+	m.confirm = action
+	m.notice = notice{text: question, isErr: true}
 	return m, false
 }

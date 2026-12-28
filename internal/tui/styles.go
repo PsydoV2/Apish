@@ -16,6 +16,7 @@ var (
 	colorText    = lipgloss.AdaptiveColor{Light: "#111827", Dark: "#F9FAFB"} // primary text
 	colorBorder  = lipgloss.AdaptiveColor{Light: "#D1D5DB", Dark: "#374151"} // panel border
 	colorTeal    = lipgloss.AdaptiveColor{Light: "#0F766E", Dark: "#2DD4BF"} // environment badge
+	colorOnFill  = lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#111827"} // text on a filled badge
 )
 
 // methodColor returns the accent color for each HTTP method.
@@ -39,12 +40,10 @@ func methodColor(method string) lipgloss.TerminalColor {
 
 // ── Layout ────────────────────────────────────────────────────────────────────
 
-var appStyle = lipgloss.NewStyle().Padding(1, 2)
-
 var panelStyle = lipgloss.NewStyle().
 	Border(lipgloss.RoundedBorder()).
 	BorderForeground(colorBorder).
-	Padding(1, 3)
+	Margin(0, 1)
 
 // ── Text ──────────────────────────────────────────────────────────────────────
 
@@ -58,14 +57,6 @@ var subtitleStyle = lipgloss.NewStyle().
 var labelStyle = lipgloss.NewStyle().
 	Foreground(colorMuted).
 	Bold(true)
-
-// ── Key bar ───────────────────────────────────────────────────────────────────
-
-var keyStyle = lipgloss.NewStyle().
-	Foreground(colorText).
-	Border(lipgloss.RoundedBorder()).
-	BorderForeground(colorBorder).
-	Padding(0, 1)
 
 // ── Menu / lists ──────────────────────────────────────────────────────────────
 
@@ -88,27 +79,24 @@ var loadingStyle = lipgloss.NewStyle().
 // methodBadge renders a single HTTP method badge with its own accent color when active.
 func methodBadge(method string, active bool) string {
 	if !active {
-		return lipgloss.NewStyle().
-			Foreground(colorMuted).
-			Padding(0, 1).
-			Render(method)
+		return idleBadgeStyle.Render(method)
 	}
-	color := methodColor(method)
-	return lipgloss.NewStyle().
-		Bold(true).
-		Foreground(color).
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(color).
-		Padding(0, 1).
-		Render(method)
+	return pillStyle.Background(methodColor(method)).Render(method)
 }
+
+// pillStyle is a filled badge; the background color has to be added.
+var pillStyle = lipgloss.NewStyle().Bold(true).Foreground(colorOnFill).Padding(0, 1)
+
+var idleBadgeStyle = lipgloss.NewStyle().Foreground(colorMuted).Padding(0, 1)
+
+var warnStyle = lipgloss.NewStyle().Foreground(colorYellow)
 
 // ── Accordion sections ────────────────────────────────────────────────────────
 
 // collapsedSection renders a one-line summary for an inactive section.
 func collapsedSection(name, summary string) string {
 	arrow := subtitleStyle.Render("  ▸  ")
-	label := labelStyle.Width(11).Render(name)
+	label := labelStyle.Width(12).Render(name)
 	return arrow + label + subtitleStyle.Render(summary)
 }
 
@@ -158,22 +146,9 @@ var successStyle = lipgloss.NewStyle().
 	Foreground(colorGreen).
 	Bold(true)
 
-var envBadgeStyle = lipgloss.NewStyle().
-	Foreground(colorTeal).
-	Border(lipgloss.RoundedBorder()).
-	BorderForeground(colorTeal).
-	Padding(0, 1)
+var envBadgeStyle = pillStyle.Background(colorTeal)
 
-var authBadgeStyle = lipgloss.NewStyle().
-	Foreground(colorMuted).
-	Border(lipgloss.RoundedBorder()).
-	BorderForeground(colorBorder).
-	Padding(0, 1)
-
-var authActiveBadgeStyle = authBadgeStyle.
-	Bold(true).
-	Foreground(colorPrimary).
-	BorderForeground(colorPrimary)
+var authActiveBadgeStyle = pillStyle.Background(colorPrimary)
 
 var matchStyle = lipgloss.NewStyle().Reverse(true)
 
@@ -191,4 +166,15 @@ func applyTheme(theme string) {
 	default:
 		lipgloss.SetHasDarkBackground(detectedDark)
 	}
+}
+
+// statusStyle colors a status code in a list.
+func statusStyle(code int) lipgloss.Style {
+	switch {
+	case code >= 200 && code < 300:
+		return successStyle
+	case code >= 300 && code < 400:
+		return warnStyle
+	}
+	return errorStyle
 }

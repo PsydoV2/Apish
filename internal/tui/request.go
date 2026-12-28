@@ -6,18 +6,45 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/PsydoV2/Apish/internal/config"
 )
 
-// newRequest opens an empty request form. Auth is kept for the session.
+// newRequest starts with an empty request form. Auth is kept for the session.
 func (m Model) newRequest() (Model, tea.Cmd) {
+	m = m.commitEdits()
+	if m.unsent() {
+		var ok bool
+		if m, ok = m.ask("new", "this request was not sent or saved, press ctrl+n again to discard it"); !ok {
+			return m, nil
+		}
+	}
 	m = m.applyEntry(config.HistoryEntry{Method: methods[0]})
 	m.savedPath = ""
 	return m.openRequest(menuView)
+}
+
+func isEmpty(e config.HistoryEntry) bool {
+	return e.URL == "" && e.Body == "" && len(e.Params) == 0 && len(e.Headers) == 0
+}
+
+// unsent reports whether the form has content that is neither in the history
+// nor in a collection.
+func (m Model) unsent() bool {
+	e := m.spec().entry()
+	if isEmpty(e) || slices.ContainsFunc(m.history.Entries, e.SameRequest) {
+		return false
+	}
+	return !slices.ContainsFunc(m.collections.Requests, func(r config.SavedRequest) bool { return e.SameRequest(r.Request) })
+}
+
+// showRequest returns to the request form as it was left.
+func (m Model) showRequest() (Model, tea.Cmd) {
+	m.activeView = requestView
+	return m.focusField(m.activeField)
 }
 
 // openRequest shows the request form as it is. Esc leads back to origin.
@@ -104,6 +131,19 @@ func updateRequest(m Model, msg tea.Msg) (Model, tea.Cmd) {
 			return m, copyCmd(buildCurlCmd(req), "curl command")
 		case "ctrl+o":
 			return m.openSave()
+		case "ctrl+n":
+			return m.newRequest()
+		case "ctrl+e":
+			return m.commitEdits().openEnvs(requestView), nil
+		case "ctrl+f":
+			return m.openHistory(requestView)
+		case "ctrl+g":
+			if !m.response.done {
+				return m.withInfo("there is no response yet"), nil
+			}
+			m = m.commitEdits()
+			m.activeView = responseView
+			return m, nil
 		case "f1", "f2", "f3", "f4", "f5", "f6", "f7":
 			return m.setMethod(int(s[1] - '1'))
 		}
@@ -231,11 +271,14 @@ func updateURL(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// showHistory loads history entry i, or an empty request behind the newest one.
+// showHistory loads history entry i, or the draft behind the newest one.
 func (m Model) showHistory(i int) Model {
+	if m.historyIdx < 0 || m.historyIdx >= len(m.history.Entries) {
+		m.draft = m.spec().entry()
+	}
 	m.savedPath = ""
 	if i >= len(m.history.Entries) {
-		m = m.applyEntry(config.HistoryEntry{Method: methods[0]})
+		m = m.applyEntry(m.draft)
 		m.historyIdx = -1
 		return m
 	}
@@ -319,10 +362,16 @@ func (s requestSpec) entry() config.HistoryEntry {
 
 func (m Model) send() (Model, tea.Cmd) {
 	m = m.commitEdits()
-	spec := m.spec()
-	req, err := spec.resolve(m.envs.VarMap())
+	spec, vars := m.spec(), m.envs.VarMap()
+	req, err := spec.resolve(vars)
 	if err != nil {
 		return m.withError(err), nil
+	}
+	if missing := strings.Join(spec.missing(vars), ", "); missing != "" {
+		var ok bool
+		if m, ok = m.ask("send "+missing, missing+" is not set, press again to send it as it is"); !ok {
+			return m, nil
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -333,49 +382,51 @@ func (m Model) send() (Model, tea.Cmd) {
 	m.reqID++
 	m.loading = true
 	m.sent = req
-	m.history = m.history.Add(spec.entry(), m.settings.HistorySize)
+	entry := spec.entry()
+	entry.Sent = time.Now()
+	m.history = m.history.Add(entry, m.settings.HistorySize)
 	m.historyIdx = -1
+	m, focus := m.showRequest()
 	return m, tea.Batch(
+		focus,
 		sendCmd(ctx, m.reqID, req, m.settings.Timeout()),
 		saveCmd(config.HistoryWriter(m.history)),
 	)
 }
 
 func viewRequest(m Model) string {
-	title := titleStyle.Render("API Request")
+	title := titleStyle.Render("Request")
 	if m.savedPath != "" {
 		title += subtitleStyle.Render("  " + truncate(m.savedPath, 40))
 	}
-	title = lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", m.envBadge())
-
-	if m.loading {
-		return m.frame([]hint{{"Esc", "cancel"}}, title, "",
-			loadingStyle.Render("⋯  Sending  ")+methodLabel(m.sent.Method)+"  "+
-				subtitleStyle.Render(truncate(m.sent.URL, m.available()-25)), "")
+	if badge := m.envBadge(); badge != "" {
+		title += "  " + badge
+	}
+	if m.loading && !m.inSplit {
+		return m.frame([]hint{{"Esc", "cancel"}}, title, "", sendingLine(m))
 	}
 
 	badges := make([]string, len(methods))
 	for i, method := range methods {
 		badges[i] = methodBadge(method, i == m.methodIdx)
 	}
-	rows := []string{
-		title,
-		"",
-		lipgloss.JoinHorizontal(lipgloss.Center, append(badges, subtitleStyle.Render("  F1–F7"))...),
-		"",
+	warning := gap
+	if missing := m.spec().missing(m.envs.VarMap()); len(missing) > 0 {
+		warning = warnStyle.Render(truncate("Not set: "+strings.Join(missing, ", "), m.available()))
 	}
+	rows := []string{title, "", warning, strings.Join(badges, ""), gap, ""}
 
 	section := func(f field, name, detail, summary string, content func() []string) {
 		if m.activeField == f {
 			rows = append(rows, expandedSectionHeader(name)+subtitleStyle.Render("  "+detail), "")
 			rows = append(rows, content()...)
+			rows = append(rows, "", gap)
 		} else {
-			rows = append(rows, collapsedSection(name, summary))
+			rows = append(rows, collapsedSection(name, summary), gap)
 		}
-		rows = append(rows, "")
 	}
 
-	url := truncate(m.urlInput.Value(), m.available()-18)
+	url := truncate(m.urlInput.Value(), m.available()-20)
 	if url == "" {
 		url = "(empty)"
 	}
@@ -401,16 +452,22 @@ func viewRequest(m Model) string {
 	return m.frame(requestHints(m), rows...)
 }
 
+func sendingLine(m Model) string {
+	return loadingStyle.Render("⋯  Sending  ") + methodLabel(m.sent.Method) + "  " +
+		subtitleStyle.Render(truncate(m.sent.URL, m.available()-25))
+}
+
 func requestHints(m Model) []hint {
+	if m.loading {
+		return []hint{{"Esc", "cancel"}}
+	}
 	var hints []hint
 	switch m.activeField {
 	case fieldURL:
-		enter := "send"
+		hints = []hint{{"Enter", "send"}, {"↑/↓", "history"}}
 		if hasBody(m.method()) && m.method() != "DELETE" {
-			enter = "→ body"
+			hints[0].desc = "→ body"
 		}
-		return []hint{{"Enter", enter}, {"↑/↓", "history"}, {"Tab", "next"}, {"ctrl+s", "send"},
-			{"ctrl+o", "save"}, {"ctrl+y", "copy curl"}, {"Esc", "back"}}
 	case fieldParams:
 		if hints = m.params.hints(); m.params.editing {
 			return hints
@@ -430,5 +487,10 @@ func requestHints(m Model) []hint {
 			hints = append(hints, hint{"r", "raw"})
 		}
 	}
-	return append(hints, hint{"Tab", "next"}, hint{"Esc", "previous"}, hint{"ctrl+s", "send"})
+	hints = append(hints, hint{"Tab", "next"}, hint{"ctrl+s", "send"})
+	if m.activeField == fieldURL {
+		hints = append(hints, hint{"F1–F7", "method"}, hint{"ctrl+e", "environment"}, hint{"ctrl+f", "find in history"},
+			hint{"ctrl+g", "last response"}, hint{"ctrl+o", "save"}, hint{"ctrl+n", "new"}, hint{"ctrl+y", "copy curl"})
+	}
+	return append(hints, hint{"Esc", "back"})
 }

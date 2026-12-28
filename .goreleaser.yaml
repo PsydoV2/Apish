@@ -65,6 +65,22 @@ scoops:
 
 release:
   prerelease: auto # v1.0.0-rc.1 is marked as prerelease
+  footer: |
+    ### Install or update
+
+    Windows:
+
+    ```powershell
+    irm https://raw.githubusercontent.com/PsydoV2/Apish/main/install.ps1 | iex
+    ```
+
+    macOS and Linux:
+
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/PsydoV2/Apish/main/install.sh | sh
+    ```
+
+    [Other ways to install](https://github.com/PsydoV2/Apish#install){{ if .PreviousTag }} · [All changes](https://github.com/PsydoV2/Apish/compare/{{ .PreviousTag }}...{{ .Tag }}){{ end }}
 
 changelog:
   use: github

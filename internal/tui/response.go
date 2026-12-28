@@ -10,13 +10,15 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
+	"github.com/PsydoV2/Apish/internal/config"
 	"github.com/PsydoV2/Apish/internal/httpclient"
 )
 
 // responsePane shows the last response.
 type responsePane struct {
+	done        bool               // there is a response or an error
+	req         httpclient.Request // the request it belongs to
 	resp        httpclient.Response
 	err         error
 	body        renderedBody
@@ -44,12 +46,14 @@ func (m Model) handleResponse(msg responseMsg) (Model, tea.Cmd) {
 	m.cancel()
 	m.activeView = responseView
 	m.response = newResponsePane()
+	m.response.done, m.response.req = true, m.sent
 	m.response.resp, m.response.err, m.response.body = msg.resp, msg.err, msg.body
+	m.history = m.history.WithResult(msg.resp.StatusCode, msg.resp.Duration)
 	m.response = m.response.refresh()
 	if msg.resp.Truncated {
 		m = m.withError(fmt.Errorf("response is larger than %s and was cut off", formatSize(httpclient.MaxBody)))
 	}
-	return m, nil
+	return m, saveCmd(config.HistoryWriter(m.history))
 }
 
 // refresh updates the viewport content.
@@ -95,12 +99,14 @@ func (r responsePane) jump(step int) responsePane {
 }
 
 func (r responsePane) resize(m Model) responsePane {
-	if m.activeView != responseView {
+	if m.activeView != responseView && !m.split() {
 		return r
 	}
+	m = m.pane(false)
+	m.unfocused = false // reserve the space for the key hints in any case
 	m.response.vp.Height = 1
 	r.vp.Width = m.available()
-	r.vp.Height = max(m.height-lipgloss.Height(viewResponse(m))+1, 3)
+	r.vp.Height = max(m.height-m.naturalHeight(viewResponse)+1, 3)
 	r.vp.SetYOffset(r.vp.YOffset) // clamp to the new size
 	return r
 }
@@ -135,12 +141,17 @@ func updateResponse(m Model, msg tea.Msg) (Model, tea.Cmd) {
 				m.response = r.search("")
 				return m, nil
 			}
-			m.activeView = menuView
-			return m, nil
-		case "e":
-			return m.openRequest(m.origin)
+			if s == "q" {
+				m.activeView = menuView
+				return m, nil
+			}
+			return m.showRequest()
+		case "e", "tab":
+			return m.showRequest()
+		case "r", "ctrl+s":
+			return m.send()
 		case "c":
-			return m, copyCmd(buildCurlCmd(m.sent), "curl command")
+			return m, copyCmd(buildCurlCmd(r.req), "curl command")
 		case "b":
 			if r.err == nil {
 				return m, copyCmd(r.resp.Body, "body")
@@ -175,12 +186,20 @@ func updateResponse(m Model, msg tea.Msg) (Model, tea.Cmd) {
 
 func viewResponse(m Model) string {
 	r := m.response
-	request := methodLabel(m.sent.Method) + "  " +
-		normalItemStyle.Render(truncate(m.sent.URL, m.available()-10))
+	title := titleStyle.Render("Response")
+	if m.loading {
+		return m.frame(nil, title, "", sendingLine(m))
+	}
+	if !r.done {
+		return m.frame(nil, title, "", subtitleStyle.Render("Nothing sent yet."))
+	}
+	request := methodLabel(r.req.Method) + "  " +
+		normalItemStyle.Render(truncate(r.req.URL, m.available()-10))
 
 	if r.err != nil {
-		return m.frame([]hint{{"e", "edit"}, {"c", "copy curl"}, {"Esc", "menu"}},
-			errorStyle.Render("✗  Request failed"),
+		return m.frame([]hint{{"r", "send again"}, {"e", "edit"}, {"c", "copy curl"}, {"q", "menu"}},
+			title+"  "+errorStyle.Render("✗ failed"),
+			"",
 			request,
 			"",
 			subtitleStyle.Width(m.available()).Render(r.err.Error()),
@@ -205,16 +224,17 @@ func viewResponse(m Model) string {
 	if r.showHeaders {
 		toggle = "body"
 	}
-	hints := []hint{{"j/k", "scroll"}, {"←/→", "sideways"}, {"h", toggle}, {"/", "search"}, {"c", "copy curl"},
-		{"b", "copy body"}, {"e", "edit"}, {"Esc", "menu"}}
+	hints := []hint{{"r", "send again"}, {"e", "edit"}, {"h", toggle}, {"/", "search"}, {"j/k ←/→", "scroll"},
+		{"b", "copy body"}, {"c", "copy curl"}, {"q", "menu"}}
 	if r.searching {
 		hints = []hint{{"Enter", "search"}, {"Esc", "cancel"}}
 	}
 	return m.frame(hints,
-		statusBadge(r.resp.StatusCode, r.resp.Status)+"   "+
+		title+"  "+statusBadge(r.resp.StatusCode, r.resp.Status)+"   "+
 			subtitleStyle.Render(formatDuration(r.resp.Duration)+"  ·  "+formatSize(r.resp.Size)),
-		request,
 		"",
+		request,
+		gap,
 		label,
 		"",
 		r.vp.View(),

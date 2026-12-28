@@ -3,25 +3,34 @@
 A terminal API client. Build a request, send it, read the response, without leaving the shell.
 
 ```
-╭──────────────────────────────────────────────────────────────────────────╮
-│   API Request  ENV staging                                               │
-│        ╭──────╮                                                          │
-│    GET │ POST │ PUT  PATCH  DELETE  HEAD  OPTIONS   F1–F7                │
-│        ╰──────╯                                                          │
-│     ▸  URL        {{host}}/users                                         │
-│     ▸  Params     (none)                                                 │
-│     ▸  Headers    X-Request-Id                                           │
-│     ▸  Auth       Bearer                                                 │
-│     ▾  Body  JSON fields                                                 │
-│         KEY                       VALUE                                  │
-│         ──────────────────────────────────────────────────               │
-│         name                      Ada                                    │
-│       > age                       36                                     │
-│                                                                          │
-│   ────────────────────────────────────────────────────────────────────   │
-│   n add   d delete   Enter edit   r raw   Tab next   Esc previous        │
-│   ctrl+s send                                                            │
-╰──────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────╮
+│   Request   ENV staging                                                    │
+│                                                                            │
+│                                                                            │
+│    GET  POST  PUT  PATCH  DELETE  HEAD  OPTIONS                            │
+│                                                                            │
+│                                                                            │
+│     ▸  URL         {{host}}/users                                          │
+│                                                                            │
+│     ▸  Params      (none)                                                  │
+│                                                                            │
+│     ▸  Headers     X-Request-Id                                            │
+│                                                                            │
+│     ▸  Auth        None                                                    │
+│                                                                            │
+│     ▾  Body  JSON fields                                                   │
+│                                                                            │
+│         KEY                      VALUE                                     │
+│         ────────────────────────────────────────────────────────────────   │
+│         name                     Ada                                       │
+│       > age                      36                                        │
+│                                                                            │
+│                                                                            │
+│                                                                            │
+│   ──────────────────────────────────────────────────────────────────────   │
+│   n add    d delete    Enter edit    r raw    Tab next    ctrl+s send      │
+│   Esc back                                                                 │
+╰────────────────────────────────────────────────────────────────────────────╯
 ```
 
 It is a single binary and needs no account. Requests, environments and settings are stored as JSON files on your machine.
@@ -71,17 +80,23 @@ go install github.com/PsydoV2/Apish/cmd/apish@latest
 
 ## Usage
 
-Start `apish` and pick "Send API Request". The available keys are always shown at the bottom of the screen. These work anywhere in a request:
+Start `apish` and pick "API Request". The available keys are always shown at the bottom of the screen. These work anywhere in a request:
 
 | Key | |
 | --- | --- |
 | `Tab`, `Shift+Tab` | next, previous section |
 | `F1` to `F7` | method |
 | `ctrl+s` | send |
+| `ctrl+n` | new request |
+| `ctrl+e` | switch the environment |
+| `ctrl+f` | find a request in the history |
+| `ctrl+g` | go to the last response |
 | `ctrl+o` | save to a collection |
 | `ctrl+y` | copy as curl command |
 
-In the URL field, `↑` and `↓` go through the history. Without a scheme, apish uses `http://` for localhost and `https://` for everything else.
+In the URL field, `↑` and `↓` go through the history. In the response, `r` sends the request again. Without a scheme, apish uses `http://` for localhost and `https://` for everything else.
+
+If the terminal is at least 140 columns wide, request and response are shown side by side.
 
 ### curl
 
@@ -102,7 +117,7 @@ Press `r` to write the body by hand and `ctrl+r` to go back to pairs.
 
 ### Environments
 
-An environment is a set of variables, for example one for staging and one for production. `{{host}}` in a URL, param, header, auth field or body is replaced when the request is sent.
+An environment is a set of variables, for example one for staging and one for production. `{{host}}` in a URL, param, header, auth field or body is replaced when the request is sent. Variables without a value are pointed out before sending.
 
 ### Collections
 
@@ -131,7 +146,7 @@ go run ./cmd/apish
 go test ./...
 ```
 
-Pushing a tag like `v1.2.3` builds and publishes a release.
+To release, add a section to [CHANGELOG.md](CHANGELOG.md) and push a tag like `v1.2.3`.
 
 ## License
 

@@ -11,8 +11,13 @@ import (
 )
 
 const (
-	horizontalOverhead = 12 // padding and border around the panel content
-	compactHeight      = 46 // below this terminal height the layout is condensed
+	horizontalOverhead = 10  // margin, border and padding around the panel content
+	splitWidth         = 140 // from this width on, request and response are side by side
+	paddingHeight      = 30  // from this height on, the panel has vertical padding
+
+	// gap is an empty row between sections. If the content does not fit, first
+	// all gaps are dropped and then all other empty rows.
+	gap = "\x00gap"
 )
 
 // hint is a key with its description, shown at the bottom of a screen.
@@ -24,60 +29,114 @@ type notice struct {
 	isErr bool
 }
 
-func (m Model) compact() bool { return m.height < compactHeight }
-
 // available is the width usable inside the panel.
 func (m Model) available() int { return max(m.width-horizontalOverhead, 20) }
 
-// frame renders a screen: rows, notice and key hints inside the panel.
+// split reports whether request and response are shown side by side.
+func (m Model) split() bool { return m.width >= splitWidth }
+
+// pane returns the model for rendering the request (left) or the response.
+func (m Model) pane(left bool) Model {
+	if !m.split() {
+		return m
+	}
+	leftWidth := m.width * 47 / 100
+	if left {
+		m.width = leftWidth
+	} else {
+		m.width -= leftWidth
+	}
+	m.inSplit = true
+	m.unfocused = left == (m.activeView == responseView)
+	return m
+}
+
+// frame renders a screen that fills the window: rows at the top, notice and key
+// hints at the bottom.
 func (m Model) frame(hints []hint, rows ...string) string {
 	width := m.available()
-	note := " "
-	if m.notice.text != "" {
-		style, mark := successStyle, "✓ "
-		if m.notice.isErr {
-			style, mark = errorStyle, "✗ "
-		}
-		note = style.Render(truncate(mark+strings.Join(strings.Fields(m.notice.text), " "), width))
+	padding := 0
+	if m.height >= paddingHeight {
+		padding = 1
 	}
-	rows = append(slices.Clone(rows), note, divider(width), m.keyBar(hints))
+	note, keys := " ", " "
+	if !m.unfocused {
+		note, keys = m.noticeLine(), m.keyBar(hints)
+	}
+	footer := lipgloss.JoinVertical(lipgloss.Left, note, divider(width), keys)
 
-	app, panel := appStyle, panelStyle
-	if m.compact() {
-		app, panel = app.Padding(0, 2), panel.Padding(0, 3)
-		rows = slices.DeleteFunc(rows, func(r string) bool { return r == "" })
+	space := m.height - 2 - 2*padding - lipgloss.Height(footer)
+	if m.natural {
+		space = 1 << 20
 	}
-	return app.Render(panel.Render(lipgloss.JoinVertical(lipgloss.Left, rows...)))
+	body := fitRows(rows, space)
+	if missing := space - lipgloss.Height(body); missing > 0 && !m.natural {
+		body += strings.Repeat("\n", missing)
+	}
+	panel := panelStyle
+	if m.inSplit && !m.unfocused {
+		panel = panel.BorderForeground(colorPrimary)
+	}
+	content := lipgloss.NewStyle().MaxWidth(width).Render(lipgloss.JoinVertical(lipgloss.Left, body, footer))
+	return panel.Padding(padding, 3).Width(width + 6).Render(content)
+}
+
+// fitRows joins the rows and drops empty ones if there is not enough space.
+func fitRows(rows []string, space int) string {
+	without := func(drop string) {
+		rows = slices.DeleteFunc(slices.Clone(rows), func(r string) bool { return r == drop })
+	}
+	join := func() string {
+		return strings.ReplaceAll(lipgloss.JoinVertical(lipgloss.Left, rows...), gap, strings.Repeat(" ", len(gap)-1))
+	}
+	if lipgloss.Height(join()) > space {
+		without(gap)
+	}
+	if lipgloss.Height(join()) > space {
+		without("")
+	}
+	return join()
+}
+
+// naturalHeight is the height of a screen without filling the window.
+func (m Model) naturalHeight(view func(Model) string) int {
+	m.natural = true
+	return lipgloss.Height(view(m))
+}
+
+func (m Model) noticeLine() string {
+	if m.notice.text == "" {
+		return " "
+	}
+	style, mark := successStyle, "✓ "
+	if m.notice.isErr {
+		style, mark = errorStyle, "✗ "
+	}
+	return style.Render(truncate(mark+strings.Join(strings.Fields(m.notice.text), " "), m.available()))
 }
 
 func (m Model) keyBar(hints []hint) string {
 	var lines []string
-	var row []string
-	rowWidth := 0
+	line, lineWidth := "", 0
 	for _, h := range hints {
-		s := lipgloss.JoinHorizontal(lipgloss.Center, keyStyle.Render(h.key), " ", subtitleStyle.Render(h.desc), "   ")
-		if m.compact() {
-			s = selectedItemStyle.Render(h.key) + " " + subtitleStyle.Render(h.desc) + "   "
-		}
+		s := selectedItemStyle.Render(h.key) + " " + subtitleStyle.Render(h.desc)
 		w := lipgloss.Width(s)
-		if rowWidth+w > m.available() && len(row) > 0 {
-			lines = append(lines, lipgloss.JoinHorizontal(lipgloss.Center, row...))
-			row, rowWidth = nil, 0
+		switch {
+		case line == "":
+			line, lineWidth = s, w
+		case lineWidth+4+w > m.available():
+			lines = append(lines, line)
+			line, lineWidth = s, w
+		default:
+			line += "    " + s
+			lineWidth += 4 + w
 		}
-		row = append(row, s)
-		rowWidth += w
 	}
-	lines = append(lines, lipgloss.JoinHorizontal(lipgloss.Center, row...))
-	return lipgloss.JoinVertical(lipgloss.Left, lines...)
+	return strings.Join(append(lines, line), "\n")
 }
 
 // listRows is the number of list entries that fit on a screen.
-func (m Model) listRows() int {
-	if m.compact() {
-		return max(m.height-12, 3)
-	}
-	return m.height - 22
-}
+func (m Model) listRows() int { return max(m.height-17, 3) }
 
 func appHeader() string {
 	return titleStyle.Render("apish") + subtitleStyle.Render("  ·  Terminal API Client")
@@ -90,10 +149,7 @@ func divider(width int) string {
 // envBadge shows the active environment, or nothing.
 func (m Model) envBadge() string {
 	if name := m.envs.ActiveName(); name != "" {
-		if m.compact() {
-			return successStyle.Render("ENV " + name)
-		}
-		return envBadgeStyle.Render("ENV  " + name)
+		return envBadgeStyle.Render("ENV " + truncate(name, 24))
 	}
 	return ""
 }
