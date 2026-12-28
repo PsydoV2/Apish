@@ -1,8 +1,14 @@
+# What runs when:
+#
+#   push to main   lint, tests on Linux (nothing if only docs changed)
+#   pull request   lint, tests on all systems, trial build of the packages
+#   version tag    lint, tests on all systems (then release.yml builds the packages)
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", LICENSE]
   pull_request:
   workflow_call: # used by the release workflow
 
@@ -14,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.ref == 'refs/heads/main' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -45,6 +51,7 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   package:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
