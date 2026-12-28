@@ -1,243 +1,138 @@
-# 🐝 apish
+# apish
 
-> **The terminal-first API client with a brain.** Lighter than Postman, smarter than curl — a single binary that lives in your terminal and gets out of your way.
+A terminal API client. Build a request, send it, read the response, without leaving the shell.
 
----
+```
+╭──────────────────────────────────────────────────────────────────────────╮
+│   API Request  ENV staging                                               │
+│        ╭──────╮                                                          │
+│    GET │ POST │ PUT  PATCH  DELETE  HEAD  OPTIONS   F1–F7                │
+│        ╰──────╯                                                          │
+│     ▸  URL        {{host}}/users                                         │
+│     ▸  Params     (none)                                                 │
+│     ▸  Headers    X-Request-Id                                           │
+│     ▸  Auth       Bearer                                                 │
+│     ▾  Body  JSON fields                                                 │
+│         KEY                       VALUE                                  │
+│         ──────────────────────────────────────────────────               │
+│         name                      Ada                                    │
+│       > age                       36                                     │
+│                                                                          │
+│   ────────────────────────────────────────────────────────────────────   │
+│   n add   d delete   Enter edit   r raw   Tab next   Esc previous        │
+│   ctrl+s send                                                            │
+╰──────────────────────────────────────────────────────────────────────────╯
+```
 
-## ✨ Why apish?
+It is a single binary and needs no account. Requests, environments and settings are stored as JSON files on your machine.
 
-Postman is too heavy. `curl` is too manual. `apish` is the sweet spot.
+## Install
 
-- **Zero bloat** — single Go binary, no Electron, no Docker, no cloud account
-- **Local-first** — all data stays on your machine
-- **Keyboard-driven** — every action reachable without touching the mouse
-- **Persistent history** — every request saved and restored across restarts
-
----
-
-## 🚀 Features
-
-|                             |                                                                                                 |
-| --------------------------- | ----------------------------------------------------------------------------------------------- |
-| 🌐 **HTTP methods**         | GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS                                                    |
-| 🔗 **Query params builder** | Add, edit and delete params in a KV editor; merged into the URL at send time                    |
-| 📋 **Request headers**      | Per-request custom headers with the same KV interface                                           |
-| 🔐 **Authentication**       | Bearer token, HTTP Basic, or custom API Key header                                              |
-| 📦 **Body editor**          | Key-value builder (generates JSON) or raw text                                                  |
-| 🌍 **Environments**         | Named environments with `{{variable}}` placeholders resolved at send time                       |
-| 🗂 **Collections**           | Save requests as `collection/name` and reopen them                                              |
-| 📥 **curl import**          | Paste any `curl ...` command into the URL field — method, headers and body parsed automatically |
-| 📤 **curl export**          | Copy the equivalent curl command to your clipboard in one keypress                              |
-| 🪝 **Webhook catcher**      | Local HTTP listener that keeps running in the background; replay captured requests to your app  |
-| ⏱ **Response metadata**     | Status code, content type, response time and size for every request                             |
-| 🎨 **Syntax highlighting**  | JSON, XML, HTML and YAML — adapts to your terminal color scheme                                 |
-| 🔎 **Search**                | Find text in the response body                                                                  |
-
----
-
-## 📦 Installation
-
-**Windows** — PowerShell, no admin rights needed
+Windows (PowerShell, no admin rights needed):
 
 ```powershell
 irm https://raw.githubusercontent.com/PsydoV2/Apish/main/install.ps1 | iex
 ```
 
-**macOS / Linux**
+macOS and Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/PsydoV2/Apish/main/install.sh | sh
 ```
 
-Both verify the checksum. Run them again to update.
+Run the same command again to update.
 
-### Package managers
+<details>
+<summary>Homebrew, Scoop, Linux packages, Go</summary>
 
-**macOS / Linux** — [Homebrew](https://brew.sh)
+Homebrew:
 
 ```sh
 brew tap PsydoV2/apish https://github.com/PsydoV2/Apish
 brew install --cask apish
 ```
 
-**Windows** — [Scoop](https://scoop.sh)
+Scoop:
 
 ```powershell
 scoop bucket add apish https://github.com/PsydoV2/Apish
 scoop install apish
 ```
 
-**Debian / Ubuntu, Fedora, Alpine** — download the `.deb`, `.rpm` or `.apk` from the
-[latest release](https://github.com/PsydoV2/Apish/releases/latest) and install it with your package manager.
-
-**Go**
+Go 1.24 or newer:
 
 ```sh
 go install github.com/PsydoV2/Apish/cmd/apish@latest
 ```
 
-**Manually** — the [latest release](https://github.com/PsydoV2/Apish/releases/latest) has archives for every
-platform. With the GitHub CLI you can verify that a file was built by this repository:
+`.deb`, `.rpm`, `.apk` and plain archives are on the [releases page](https://github.com/PsydoV2/Apish/releases/latest).
 
-```sh
-gh attestation verify <file> --repo PsydoV2/Apish
-```
+</details>
 
----
+## Usage
 
-## ⌨️ Keybindings
+Start `apish` and pick "Send API Request". The available keys are always shown at the bottom of the screen. These work anywhere in a request:
 
-### Menu
+| Key | |
+| --- | --- |
+| `Tab`, `Shift+Tab` | next, previous section |
+| `F1` to `F7` | method |
+| `ctrl+s` | send |
+| `ctrl+o` | save to a collection |
+| `ctrl+y` | copy as curl command |
 
-| Key       | Action      |
-| --------- | ----------- |
-| `j` / `k` | Move cursor |
-| `Enter`   | Select      |
-| `q`       | Quit        |
+In the URL field, `↑` and `↓` go through the history. Without a scheme, apish uses `http://` for localhost and `https://` for everything else.
 
----
+### curl
 
-### Request view
+Paste a curl command into the URL field and press `Enter` to import it. File uploads and multipart forms are not supported. Exported commands are quoted for POSIX shells, so they don't work in `cmd.exe`.
 
-The sections are URL → Params → Headers → Auth → Body.
+### JSON bodies
 
-| Key                 | Action                                                              |
-| ------------------- | ------------------------------------------------------------------- |
-| `F1` – `F7`         | Method (GET / POST / PUT / PATCH / DELETE / HEAD / OPTIONS)         |
-| `Tab` / `Shift+Tab` | Next / previous section                                             |
-| `Esc`               | Previous section; in the URL field: leave; while sending: cancel    |
-| `ctrl+s`            | Send from anywhere                                                  |
-| `ctrl+o`            | Save to a collection                                                |
-| `ctrl+y`            | Copy as curl command (POSIX shell syntax)                           |
-| `Enter`             | In the URL field: send, or jump to the body (POST / PUT / PATCH)    |
-| `↑` / `↓`           | In the URL field: browse history                                    |
+The body editor takes key-value pairs and turns them into a JSON object. Values that are valid JSON keep their type, everything else becomes a string:
 
-> Paste a `curl ...` command into the URL field and press `Enter` to import it. File uploads and multipart forms are not supported.
+| Input | JSON |
+| --- | --- |
+| `42` | `42` |
+| `"42"` | `"42"` |
+| `01234` | `"01234"` |
+| `[1, 2]` | `[1, 2]` |
 
-A missing scheme is completed: `http://` for localhost, `https://` for everything else.
-
-#### Params, headers and body fields
-
-| Key     | Action                           |
-| ------- | -------------------------------- |
-| `n`     | Add entry                        |
-| `d`     | Delete selected                  |
-| `Enter` | Edit selected / confirm          |
-| `Tab`   | Switch key ↔ value while editing |
-| `Esc`   | Cancel editing                   |
-
-#### Auth
-
-| Key           | Action                                             |
-| ------------- | -------------------------------------------------- |
-| `1` – `4`     | None / Bearer token / HTTP Basic / API key header  |
-| `←` / `→`     | Change the type                                    |
-| `Tab` / `Esc` | Into the fields / back to the type                 |
-
-#### Body _(POST / PUT / PATCH / DELETE)_
-
-`r` opens the raw editor, `ctrl+r` returns to the fields if the text is a JSON object.
-
-In the fields, anything that is valid JSON keeps its type: `42`, `true`, `null`, `[1, 2]`, `{"a": 1}`.
-Everything else is a string, including `01234`. Quote a value to force a string: `"42"`.
-
----
-
-### Response view
-
-| Key                 | Action                          |
-| ------------------- | ------------------------------- |
-| `j` / `k`           | Scroll                          |
-| `PgUp` / `PgDn`     | Page scroll                     |
-| `←` / `→`           | Scroll sideways                 |
-| `/`, then `n` / `N` | Search, next / previous match   |
-| `h`                 | Toggle headers / body           |
-| `c` / `b`           | Copy curl command / body        |
-| `e`                 | Back to the request             |
-| `Esc`               | End search, or back to the menu |
-
----
-
-### Collections
-
-`Enter` opens a saved request, `d` pressed twice deletes it.
-
-Literal tokens, passwords and API keys from the auth section are not saved. Use a `{{variable}}` and keep the secret in an environment.
-
----
-
-### Webhook catcher
-
-Captures requests on a local port. By default it is only reachable from this machine; change that in the settings.
-
-| Key     | Action                                                                    |
-| ------- | ------------------------------------------------------------------------- |
-| `Enter` | View request detail                                                       |
-| `r`     | Replay: open as a request to the "Replay to" address, with the exact body |
-| `s`     | Stop the server                                                           |
-| `Esc`   | Back to the menu, the server keeps running                                |
-
----
+Press `r` to write the body by hand and `ctrl+r` to go back to pairs.
 
 ### Environments
 
-`{{variable}}` in a URL, param, header, auth field or body is replaced by the value from the active environment when sending.
+An environment is a set of variables, for example one for staging and one for production. `{{host}}` in a URL, param, header, auth field or body is replaced when the request is sent.
 
-| Key                 | Action                  |
-| ------------------- | ----------------------- |
-| `Enter` / `Space`   | Activate / deactivate   |
-| `e`                 | Edit                    |
-| `n`                 | New environment         |
-| `d` twice           | Delete                  |
-| `Esc`               | Back to the menu        |
+### Collections
 
-In the editor, `Tab` switches between name and variables. `ctrl+s` or `Esc` saves and returns.
+Requests are saved as `collection/name`. Tokens and passwords from the auth section are left out, unless they are a variable like `{{token}}`.
 
----
+### Webhooks
 
-### Settings
+The webhook catcher listens on a local port and lists incoming requests. It keeps running while you use the rest of the app. `r` opens a captured request with its original body, ready to be sent to your own server.
 
-Request timeout, history size, theme, and whether the webhook catcher is reachable from the network.
+By default it only accepts connections from your machine. You can change that in the settings.
 
----
+## Files
 
-## 📁 Local data
+| System | Directory |
+| --- | --- |
+| Linux | `~/.config/apish` |
+| macOS | `~/Library/Application Support/apish` |
+| Windows | `%AppData%\apish` |
 
-All data is stored on your machine, in files only your user can read.
+Set `APISH_CONFIG_DIR` to use a different one. Environment values are stored in plain text.
 
-| File               | Content                                                          |
-| ------------------ | ---------------------------------------------------------------- |
-| `history.json`     | Sent requests, with `{{variables}}` unresolved and without auth  |
-| `collections.json` | Saved requests                                                   |
-| `envs.json`        | Environments, including their values in plain text               |
-| `settings.json`    | Settings                                                         |
-
-They are in `~/.config/apish/` on Linux, `~/Library/Application Support/apish/` on macOS and `%AppData%\apish\` on Windows.
-Set `APISH_CONFIG_DIR` to use another directory.
-
----
-
-## 💻 Tech stack
-
-|                     |                                                          |
-| ------------------- | -------------------------------------------------------- |
-| Language            | Go ≥ 1.24                                                |
-| TUI framework       | [Bubble Tea](https://github.com/charmbracelet/bubbletea) |
-| Styling             | [Lip Gloss](https://github.com/charmbracelet/lipgloss)   |
-| Syntax highlighting | [Chroma](https://github.com/alecthomas/chroma)           |
-| Clipboard           | [atotto/clipboard](https://github.com/atotto/clipboard)  |
-
-## 🚢 Releasing
+## Development
 
 ```sh
-git tag v1.2.3
-git push origin v1.2.3
+go run ./cmd/apish
+go test ./...
 ```
 
-GitHub Actions runs the tests, builds all packages with [GoReleaser](https://goreleaser.com), publishes the release
-and updates the Homebrew cask and the Scoop manifest in this repository. A tag like `v1.2.3-rc.1` becomes a prerelease
-and leaves both untouched.
+Pushing a tag like `v1.2.3` builds and publishes a release.
 
----
+## License
 
-_Built with ❤️ by [PsydoV2](https://github.com/PsydoV2)_
+[MIT](LICENSE)
